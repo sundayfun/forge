@@ -1,0 +1,48 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: forge-apiserver
+  namespace: forge-system
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: forge-apiserver
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: forge-apiserver
+    spec:
+      serviceAccountName: forge-apiserver
+      containers:
+      - name: apiserver
+        image: forge:dev
+        imagePullPolicy: IfNotPresent
+        command: ["/forge-apiserver"]
+        env:
+        - name: FORGE_AUTH_MODE
+          value: disabled
+        ports:
+        - {name: http, containerPort: 8080}
+        readinessProbe:
+          httpGet: {path: /healthz, port: http}
+          initialDelaySeconds: 1
+          periodSeconds: 3
+        livenessProbe:
+          httpGet: {path: /healthz, port: http}
+          initialDelaySeconds: 1
+          periodSeconds: 5
+        resources:
+          requests: {cpu: 25m, memory: 64Mi}
+          limits: {cpu: 500m, memory: 256Mi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: forge-apiserver
+  namespace: forge-system
+spec:
+  selector:
+    app.kubernetes.io/name: forge-apiserver
+  ports:
+  - {name: http, port: 8080, targetPort: http}

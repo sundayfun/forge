@@ -1,0 +1,20 @@
+layout {
+    tab name="forge" {
+        pane split_direction="vertical" {
+            pane name="host-provider" command="just" {
+                args "host-provider"
+            }
+            pane split_direction="horizontal" {
+                pane name="api" command="just" {
+                    args "api-forward"
+                }
+                pane name="artifacts" command="just" {
+                    args "artifact-forward"
+                }
+                pane name="logs" command="just" {
+                    args "logs"
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,106 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cluster_name="${KIND_CLUSTER_NAME:-forge-underlay}"
+image="${FORGE_IMAGE:-forge:dev}"
+context="kind-${cluster_name}"
+backend="${FORGE_WORKLOAD_CLUSTER_BACKEND:-capi}"
+capi_version="${CAPI_VERSION:-v1.13.1}"
+kamaji_capi_version="${KAMAJI_CAPI_VERSION:-v0.20.0}"
+kamaji_chart_version="${KAMAJI_CHART_VERSION:-0.0.0+latest}"
+cert_manager_version="${CERT_MANAGER_VERSION:-v1.21.0}"
+
+commands=(docker kind kubectl)
+if [[ "${backend}" == "capi" ]]; then
+  commands+=(helm)
+fi
+for command in "${commands[@]}"; do
+  command -v "${command}" >/dev/null || {
+    echo "required command is missing: ${command}" >&2
+    exit 1
+  }
+done
+
+kubectl config use-context "${context}" >/dev/null
+
+echo "loading ${image} into ${cluster_name}"
+if ! kind load docker-image "${image}" --name "${cluster_name}"; then
+  echo "kind image loading is incompatible with this containerd config; using direct containerd import"
+  archive="$(mktemp -t forge-image.XXXXXX.tar)"
+  trap 'rm -f "${archive}"' EXIT
+  docker save --output "${archive}" "${image}"
+  while IFS= read -r node; do
+    if [[ "${node}" == *-external-load-balancer ]]; then
+      continue
+    fi
+    docker exec -i "${node}" /usr/local/bin/ctr --namespace=k8s.io images import - <"${archive}"
+  done < <(kind get nodes --name "${cluster_name}")
+  rm -f "${archive}"
+  trap - EXIT
+fi
+
+if [[ "${backend}" == "capi" ]]; then
+  echo "installing underlay storage, cert-manager, Cluster API, and Kamaji"
+  kubectl apply -f "https://raw.githubusercontent.com/rancher/local-path-provisioner/v0.0.36/deploy/local-path-storage.yaml"
+  kubectl annotate storageclass local-path storageclass.kubernetes.io/is-default-class=true --overwrite
+  kubectl -n local-path-storage rollout status deployment/local-path-provisioner --timeout=180s
+
+  helm repo add jetstack https://charts.jetstack.io --force-update
+  helm repo add clastix https://clastix.github.io/charts --force-update
+  helm repo update
+  helm upgrade --install cert-manager jetstack/cert-manager \
+    --namespace cert-manager --create-namespace \
+    --version "${cert_manager_version}" --set crds.enabled=true --wait --timeout 5m
+  kubectl apply -f "https://github.com/kubernetes-sigs/cluster-api/releases/download/${capi_version}/cluster-api-components.yaml"
+  helm upgrade --install kamaji clastix/kamaji \
+    --namespace kamaji-system --create-namespace \
+    --version "${kamaji_chart_version}" --set 'resources=null' --wait --timeout 8m
+  kubectl apply -f "https://github.com/clastix/cluster-api-control-plane-provider-kamaji/releases/download/${kamaji_capi_version}/control-plane-components.yaml"
+  kubectl -n capi-system rollout status deployment/capi-controller-manager --timeout=300s
+  kubectl -n kamaji-system rollout status deployment/capi-kamaji-controller-manager --timeout=300s
+else
+  echo "installing local upstream API stubs"
+  kubectl apply -f config/local/upstream-crds.yaml
+fi
+
+echo "installing Forge"
+kubectl apply -f config/crd/bases
+
+crds=(
+  tenants.forge.sunday.io
+  gpunodes.forge.sunday.io
+  workloadclusters.forge.sunday.io
+  nodepools.forge.sunday.io
+  trainingruns.forge.sunday.io
+  inferenceprofiles.forge.sunday.io
+  modeldeployments.forge.sunday.io
+  forgeclusters.infrastructure.cluster.x-k8s.io
+  forgemachines.infrastructure.cluster.x-k8s.io
+  forgemachinetemplates.infrastructure.cluster.x-k8s.io
+  hostprovisions.infrastructure.cluster.x-k8s.io
+  hostendpoints.infrastructure.cluster.x-k8s.io
+)
+if [[ "${backend}" == "local" ]]; then
+  crds+=(trainjobs.trainer.kubeflow.org inferenceservices.serving.kserve.io llminferenceservices.serving.kserve.io inferencepools.inference.networking.k8s.io httproutes.gateway.networking.k8s.io)
+fi
+for crd in "${crds[@]}"; do
+  kubectl wait --for=condition=Established "crd/${crd}" --timeout=90s
+done
+
+kubectl apply -k config/default
+kubectl -n forge-system set image deployment/forge-controller controller="${image}"
+artifact_base_url="http://192.168.104.1:18081/artifacts"
+if [[ "${backend}" == "local" ]]; then
+  artifact_base_url="http://forge-artifacts.forge-system.svc:8080/artifacts"
+fi
+kubectl -n forge-system set env deployment/forge-controller FORGE_RUNTIME_IMAGE="${image}" FORGE_WORKLOAD_CLUSTER_BACKEND="${backend}" FORGE_ARTIFACT_BASE_URL="${artifact_base_url}"
+kubectl -n forge-system set image deployment/forge-apiserver apiserver="${image}"
+kubectl -n forge-system set image deployment/forge-capi-provider provider="${image}"
+kubectl -n forge-system set image deployment/forge-artifacts store="${image}"
+kubectl -n forge-system rollout restart deployment/forge-controller deployment/forge-apiserver deployment/forge-capi-provider deployment/forge-artifacts
+
+kubectl -n forge-system rollout status deployment/forge-controller --timeout=180s
+kubectl -n forge-system rollout status deployment/forge-apiserver --timeout=180s
+kubectl -n forge-system rollout status deployment/forge-capi-provider --timeout=180s
+kubectl -n forge-system rollout status deployment/forge-artifacts --timeout=180s
+echo "Forge is installed in underlay cluster ${cluster_name}"

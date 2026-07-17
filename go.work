@@ -1,1 +1,12 @@
 go 1.26.5
+
+use (
+	./api
+	./apiserver
+	./capi-provider
+	./cli
+	./controller
+	./host-agent
+	./host-provider
+	./runtime-sim
+)

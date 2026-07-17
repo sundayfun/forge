@@ -1,0 +1,43 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: forge-controller
+  namespace: forge-system
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: forge-controller
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: forge-controller
+    spec:
+      serviceAccountName: forge-controller
+      containers:
+      - name: controller
+        image: forge:dev
+        imagePullPolicy: IfNotPresent
+        command: ["/forge-controller"]
+        args: ["--metrics-bind-address=:8080", "--health-probe-bind-address=:8081"]
+        env:
+        - name: FORGE_WORKLOAD_CLUSTER_BACKEND
+          value: capi
+        - name: FORGE_RUNTIME_IMAGE
+          value: forge:dev
+        - name: FORGE_ARTIFACT_BASE_URL
+          value: http://192.168.104.1:18081/artifacts
+        ports:
+        - {name: metrics, containerPort: 8080}
+        - {name: health, containerPort: 8081}
+        readinessProbe:
+          httpGet: {path: /readyz, port: health}
+          initialDelaySeconds: 2
+          periodSeconds: 3
+        livenessProbe:
+          httpGet: {path: /healthz, port: health}
+          initialDelaySeconds: 2
+          periodSeconds: 5
+        resources:
+          requests: {cpu: 25m, memory: 64Mi}
+          limits: {cpu: 500m, memory: 256Mi}
