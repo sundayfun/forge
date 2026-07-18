@@ -29,17 +29,38 @@ const (
 	PurposeInference ClusterPurpose = "Inference"
 )
 
-// +kubebuilder:validation:Enum=Free;Reserved;Resetting;Joining;Ready;Draining;Quarantined
+// +kubebuilder:validation:Enum=Pending;Free;Reserved;Preparing;Joining;Ready;Draining;Cleaning;Quarantined
 type NodePhase string
 
 const (
+	NodePhasePending     NodePhase = "Pending"
 	NodePhaseFree        NodePhase = "Free"
 	NodePhaseReserved    NodePhase = "Reserved"
-	NodePhaseResetting   NodePhase = "Resetting"
+	NodePhasePreparing   NodePhase = "Preparing"
 	NodePhaseJoining     NodePhase = "Joining"
 	NodePhaseReady       NodePhase = "Ready"
 	NodePhaseDraining    NodePhase = "Draining"
+	NodePhaseCleaning    NodePhase = "Cleaning"
 	NodePhaseQuarantined NodePhase = "Quarantined"
+)
+
+// +kubebuilder:validation:Enum=Prepare;Join;Cleanup
+type NodeOperationType string
+
+const (
+	NodeOperationPrepare NodeOperationType = "Prepare"
+	NodeOperationJoin    NodeOperationType = "Join"
+	NodeOperationCleanup NodeOperationType = "Cleanup"
+)
+
+// +kubebuilder:validation:Enum=Pending;Running;Succeeded;Failed
+type NodeOperationState string
+
+const (
+	NodeOperationPending   NodeOperationState = "Pending"
+	NodeOperationRunning   NodeOperationState = "Running"
+	NodeOperationSucceeded NodeOperationState = "Succeeded"
+	NodeOperationFailed    NodeOperationState = "Failed"
 )
 
 // +kubebuilder:validation:Enum=KServe;LLMD
@@ -82,27 +103,78 @@ type TenantList struct {
 }
 
 type GPUNodeSpec struct {
-	Address  string `json:"address,omitempty"`
-	GPUModel string `json:"gpuModel"`
-	// +kubebuilder:validation:Minimum=1
-	GPUCount  int32  `json:"gpuCount"`
-	Site      string `json:"site,omitempty"`
-	Simulated bool   `json:"simulated,omitempty"`
+	// Address is the operator-supplied management address used during enrollment.
+	// +kubebuilder:validation:MinLength=1
+	Address string `json:"address"`
+	// Enabled controls whether the node is eligible for a new assignment.
+	// +kubebuilder:default=true
+	Enabled *bool `json:"enabled,omitempty"`
+	// PlacementLabels are matched against HostClass and NodePool selectors.
+	PlacementLabels map[string]string `json:"placementLabels,omitempty"`
+}
+
+type NodeCPUInventory struct {
+	Architecture string `json:"architecture,omitempty"`
+	Model        string `json:"model,omitempty"`
+	// +kubebuilder:validation:Minimum=0
+	Cores int32 `json:"cores,omitempty"`
+}
+
+type NodeDiskInventory struct {
+	Name       string `json:"name"`
+	Capacity   string `json:"capacity"`
+	Rotational bool   `json:"rotational,omitempty"`
+}
+
+type NodeOSInventory struct {
+	Name    string `json:"name,omitempty"`
+	Version string `json:"version,omitempty"`
+	Kernel  string `json:"kernel,omitempty"`
+}
+
+type NodeAddress struct {
+	Type    string `json:"type"`
+	Address string `json:"address"`
+}
+
+type NVIDIAInventory struct {
+	Model string `json:"model,omitempty"`
+	// +kubebuilder:validation:Minimum=0
+	Count int32    `json:"count,omitempty"`
+	UUIDs []string `json:"uuids,omitempty"`
 }
 
 type NodeAssignment struct {
-	Namespace   string         `json:"namespace"`
-	ClusterName string         `json:"clusterName"`
-	Purpose     ClusterPurpose `json:"purpose"`
+	Namespace        string         `json:"namespace"`
+	ClusterName      string         `json:"clusterName"`
+	NodePoolName     string         `json:"nodePoolName"`
+	HostProvisionRef string         `json:"hostProvisionRef"`
+	Purpose          ClusterPurpose `json:"purpose"`
+}
+
+type NodeOperationStatus struct {
+	ID              string             `json:"id"`
+	Type            NodeOperationType  `json:"type"`
+	State           NodeOperationState `json:"state"`
+	StartedAt       *metav1.Time       `json:"startedAt,omitempty"`
+	LastUpdatedTime *metav1.Time       `json:"lastUpdatedTime,omitempty"`
+	Message         string             `json:"message,omitempty"`
 }
 
 type GPUNodeStatus struct {
-	Phase              NodePhase          `json:"phase,omitempty"`
-	AvailableGPUs      int32              `json:"availableGPUs,omitempty"`
-	Assignment         *NodeAssignment    `json:"assignment,omitempty"`
-	LastHeartbeatTime  *metav1.Time       `json:"lastHeartbeatTime,omitempty"`
-	ObservedGeneration int64              `json:"observedGeneration,omitempty"`
-	Conditions         []metav1.Condition `json:"conditions,omitempty"`
+	Phase              NodePhase            `json:"phase,omitempty"`
+	CPU                NodeCPUInventory     `json:"cpu,omitempty"`
+	Memory             string               `json:"memory,omitempty"`
+	Disks              []NodeDiskInventory  `json:"disks,omitempty"`
+	OS                 NodeOSInventory      `json:"os,omitempty"`
+	Addresses          []NodeAddress        `json:"addresses,omitempty"`
+	NVIDIAGPU          NVIDIAInventory      `json:"nvidiaGPU,omitempty"`
+	AgentVersion       string               `json:"agentVersion,omitempty"`
+	LastHeartbeatTime  *metav1.Time         `json:"lastHeartbeatTime,omitempty"`
+	ActiveOperation    *NodeOperationStatus `json:"activeOperation,omitempty"`
+	Assignment         *NodeAssignment      `json:"assignment,omitempty"`
+	ObservedGeneration int64                `json:"observedGeneration,omitempty"`
+	Conditions         []metav1.Condition   `json:"conditions,omitempty"`
 }
 
 // +kubebuilder:object:root=true
@@ -120,6 +192,35 @@ type GPUNodeList struct {
 	metav1.TypeMeta `json:",inline"`
 	metav1.ListMeta `json:"metadata,omitempty"`
 	Items           []GPUNode `json:"items"`
+}
+
+// +kubebuilder:validation:Enum=Lima;BareMetal
+type HostDriver string
+
+const (
+	HostDriverLima      HostDriver = "Lima"
+	HostDriverBareMetal HostDriver = "BareMetal"
+)
+
+type HostClassSpec struct {
+	Driver HostDriver `json:"driver"`
+	// InventorySelector is matched against GPUNode.spec.placementLabels.
+	InventorySelector *metav1.LabelSelector `json:"inventorySelector,omitempty"`
+}
+
+// +kubebuilder:object:root=true
+// +kubebuilder:resource:scope=Cluster,shortName=hc
+type HostClass struct {
+	metav1.TypeMeta   `json:",inline"`
+	metav1.ObjectMeta `json:"metadata,omitempty"`
+	Spec              HostClassSpec `json:"spec,omitempty"`
+}
+
+// +kubebuilder:object:root=true
+type HostClassList struct {
+	metav1.TypeMeta `json:",inline"`
+	metav1.ListMeta `json:"metadata,omitempty"`
+	Items           []HostClass `json:"items"`
 }
 
 type ClusterNetworkSpec struct {
@@ -147,8 +248,9 @@ type ClusterAddonSpec struct {
 }
 
 type WorkloadClusterSpec struct {
-	TenantRef string         `json:"tenantRef"`
-	Purpose   ClusterPurpose `json:"purpose"`
+	TenantRef        string         `json:"tenantRef"`
+	Purpose          ClusterPurpose `json:"purpose"`
+	ArtifactStoreRef string         `json:"artifactStoreRef,omitempty"`
 	// +kubebuilder:default="v1.36.1"
 	// +kubebuilder:validation:Pattern=`^v[0-9]+\.[0-9]+\.[0-9]+$`
 	// +kubebuilder:validation:XValidation:rule="self == oldSelf",message="kubernetesVersion is immutable"
@@ -185,12 +287,45 @@ type WorkloadClusterList struct {
 	Items           []WorkloadCluster `json:"items"`
 }
 
+type ArtifactStoreSpec struct {
+	// +kubebuilder:validation:MinLength=1
+	Endpoint string `json:"endpoint"`
+	Region   string `json:"region,omitempty"`
+	// +kubebuilder:validation:MinLength=1
+	Bucket              string          `json:"bucket"`
+	Prefix              string          `json:"prefix,omitempty"`
+	CredentialSecretRef SecretReference `json:"credentialSecretRef"`
+}
+
+type SecretReference struct {
+	// +kubebuilder:validation:MinLength=1
+	Name string `json:"name"`
+}
+
+// +kubebuilder:object:root=true
+// +kubebuilder:resource:scope=Namespaced,shortName=astore
+type ArtifactStore struct {
+	metav1.TypeMeta   `json:",inline"`
+	metav1.ObjectMeta `json:"metadata,omitempty"`
+	Spec              ArtifactStoreSpec `json:"spec,omitempty"`
+}
+
+// +kubebuilder:object:root=true
+type ArtifactStoreList struct {
+	metav1.TypeMeta `json:",inline"`
+	metav1.ListMeta `json:"metadata,omitempty"`
+	Items           []ArtifactStore `json:"items"`
+}
+
 type NodePoolResourceSpec struct {
+	// CPUs is the minimum number of logical CPUs required on each host.
 	// +kubebuilder:validation:Minimum=1
 	// +kubebuilder:default=2
 	CPUs int32 `json:"cpus,omitempty"`
+	// Memory is the minimum memory capacity required on each host.
 	// +kubebuilder:default="4Gi"
 	Memory string `json:"memory,omitempty"`
+	// Disk is the minimum aggregate disk capacity required on each host.
 	// +kubebuilder:default="20Gi"
 	Disk string `json:"disk,omitempty"`
 	// +kubebuilder:validation:Enum=amd64;arm64;native
@@ -199,7 +334,9 @@ type NodePoolResourceSpec struct {
 }
 
 type NodePoolGPUSpec struct {
+	// Model is an exact NVIDIA product match. Empty matches any NVIDIA product.
 	Model string `json:"model,omitempty"`
+	// Count is the minimum number of NVIDIA GPUs required on each host.
 	// +kubebuilder:validation:Minimum=0
 	Count     int32 `json:"count,omitempty"`
 	Simulated bool  `json:"simulated,omitempty"`
@@ -208,8 +345,12 @@ type NodePoolGPUSpec struct {
 type NodePoolSpec struct {
 	// +kubebuilder:validation:MinLength=1
 	ClusterRef string `json:"clusterRef"`
+	// +kubebuilder:validation:MinLength=1
+	HostClassRef string `json:"hostClassRef"`
 	// +kubebuilder:validation:Minimum=0
-	Replicas  int32                `json:"replicas,omitempty"`
+	Replicas int32 `json:"replicas,omitempty"`
+	// Selector is combined with the referenced HostClass inventory selector.
+	Selector  metav1.LabelSelector `json:"selector,omitempty"`
 	Resources NodePoolResourceSpec `json:"resources,omitempty"`
 	GPU       NodePoolGPUSpec      `json:"gpu,omitempty"`
 }

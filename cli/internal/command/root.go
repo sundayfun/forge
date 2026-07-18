@@ -41,15 +41,16 @@ func tenantCommand(cfg *clientConfig) *cobra.Command {
 
 func nodeCommand(cfg *clientConfig) *cobra.Command {
 	cmd := &cobra.Command{Use: "node", Short: "Manage underlay GPU nodes"}
-	var gpuModel string
-	var gpus int32
-	var simulated bool
+	var address string
+	var enabled bool
+	var placementLabels map[string]string
 	register := &cobra.Command{Use: "register NAME", Args: cobra.ExactArgs(1), RunE: func(_ *cobra.Command, args []string) error {
-		return cfg.request(http.MethodPost, "/v1/gpu-nodes", map[string]any{"metadata": map[string]any{"name": args[0]}, "spec": map[string]any{"gpuModel": gpuModel, "gpuCount": gpus, "simulated": simulated}})
+		return cfg.request(http.MethodPost, "/v1/gpu-nodes", map[string]any{"metadata": map[string]any{"name": args[0]}, "spec": map[string]any{"address": address, "enabled": enabled, "placementLabels": placementLabels}})
 	}}
-	register.Flags().StringVar(&gpuModel, "gpu-model", "NVIDIA-SIM", "GPU model")
-	register.Flags().Int32Var(&gpus, "gpus", 1, "GPU count")
-	register.Flags().BoolVar(&simulated, "simulated", false, "register a simulated local node")
+	register.Flags().StringVar(&address, "address", "", "host management address (required)")
+	register.Flags().BoolVar(&enabled, "enabled", true, "make the node eligible for assignment")
+	register.Flags().StringToStringVar(&placementLabels, "label", nil, "placement label in key=value form (repeatable)")
+	_ = register.MarkFlagRequired("address")
 	cmd.AddCommand(register, getCommand(cfg, "list", "/v1/gpu-nodes"), getNamedCommand(cfg, "get NAME", "/v1/gpu-nodes/%s"))
 	return cmd
 }
@@ -74,7 +75,7 @@ func profileCommand(cfg *clientConfig) *cobra.Command {
 
 func clusterCommand(cfg *clientConfig) *cobra.Command {
 	cmd := &cobra.Command{Use: "cluster", Short: "Manage workload clusters"}
-	var purpose, kubernetesVersion, podCIDR, serviceCIDR string
+	var purpose, kubernetesVersion, podCIDR, serviceCIDR, artifactStore string
 	create := &cobra.Command{Use: "create TENANT NAME", Args: cobra.ExactArgs(2), RunE: func(_ *cobra.Command, args []string) error {
 		switch strings.ToLower(purpose) {
 		case "training":
@@ -84,12 +85,13 @@ func clusterCommand(cfg *clientConfig) *cobra.Command {
 		default:
 			return fmt.Errorf("purpose must be training or inference")
 		}
-		return cfg.request(http.MethodPost, fmt.Sprintf("/v1/tenants/%s/clusters", args[0]), map[string]any{"metadata": map[string]any{"name": args[1]}, "spec": map[string]any{"purpose": purpose, "kubernetesVersion": kubernetesVersion, "network": map[string]any{"podCIDR": podCIDR, "serviceCIDR": serviceCIDR}, "addons": map[string]any{"cni": "Flannel", "runtimeProfile": "LocalSim"}}})
+		return cfg.request(http.MethodPost, fmt.Sprintf("/v1/tenants/%s/clusters", args[0]), map[string]any{"metadata": map[string]any{"name": args[1]}, "spec": map[string]any{"purpose": purpose, "artifactStoreRef": artifactStore, "kubernetesVersion": kubernetesVersion, "network": map[string]any{"podCIDR": podCIDR, "serviceCIDR": serviceCIDR}, "addons": map[string]any{"cni": "Flannel", "runtimeProfile": "LocalSim"}}})
 	}}
 	create.Flags().StringVar(&purpose, "purpose", "training", "training or inference")
 	create.Flags().StringVar(&kubernetesVersion, "kubernetes-version", "v1.36.1", "immutable workload Kubernetes version")
 	create.Flags().StringVar(&podCIDR, "pod-cidr", "10.244.0.0/16", "workload pod CIDR")
 	create.Flags().StringVar(&serviceCIDR, "service-cidr", "10.96.0.0/12", "workload service CIDR")
+	create.Flags().StringVar(&artifactStore, "artifact-store", "", "ArtifactStore name")
 	list := &cobra.Command{Use: "list TENANT", Args: cobra.ExactArgs(1), RunE: func(_ *cobra.Command, args []string) error {
 		return cfg.request(http.MethodGet, fmt.Sprintf("/v1/tenants/%s/clusters", args[0]), nil)
 	}}
@@ -111,11 +113,14 @@ func clusterCommand(cfg *clientConfig) *cobra.Command {
 func nodePoolCommand(cfg *clientConfig) *cobra.Command {
 	cmd := &cobra.Command{Use: "nodepool", Short: "Manage workload-cluster overlay node pools"}
 	var replicas, cpus, gpus int32
-	var memory, disk, architecture, gpuModel string
+	var memory, disk, architecture, gpuModel, hostClass string
+	var selectorLabels map[string]string
 	var simulatedGPU bool
 	create := &cobra.Command{Use: "create TENANT CLUSTER NAME", Args: cobra.ExactArgs(3), RunE: func(_ *cobra.Command, args []string) error {
-		return cfg.request(http.MethodPost, fmt.Sprintf("/v1/tenants/%s/clusters/%s/node-pools", args[0], args[1]), map[string]any{"metadata": map[string]any{"name": args[2]}, "spec": map[string]any{"replicas": replicas, "resources": map[string]any{"cpus": cpus, "memory": memory, "disk": disk, "architecture": architecture}, "gpu": map[string]any{"model": gpuModel, "count": gpus, "simulated": simulatedGPU}}})
+		return cfg.request(http.MethodPost, fmt.Sprintf("/v1/tenants/%s/clusters/%s/node-pools", args[0], args[1]), map[string]any{"metadata": map[string]any{"name": args[2]}, "spec": map[string]any{"hostClassRef": hostClass, "replicas": replicas, "selector": map[string]any{"matchLabels": selectorLabels}, "resources": map[string]any{"cpus": cpus, "memory": memory, "disk": disk, "architecture": architecture}, "gpu": map[string]any{"model": gpuModel, "count": gpus, "simulated": simulatedGPU}}})
 	}}
+	create.Flags().StringVar(&hostClass, "host-class", "lima", "HostClass used to provision nodes")
+	create.Flags().StringToStringVar(&selectorLabels, "selector", nil, "placement selector in key=value form (repeatable)")
 	create.Flags().Int32Var(&replicas, "replicas", 1, "number of overlay nodes")
 	create.Flags().Int32Var(&cpus, "cpus", 2, "virtual CPUs per node")
 	create.Flags().StringVar(&memory, "memory", "4Gi", "memory per node")

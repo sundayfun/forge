@@ -86,7 +86,7 @@ func (r *ForgeMachineReconciler) Reconcile(ctx context.Context, req ctrl.Request
 	provision := &infrav1.HostProvision{}
 	key := types.NamespacedName{Namespace: machine.Namespace, Name: machine.Name}
 	if err := r.Get(ctx, key, provision); apierrors.IsNotFound(err) {
-		provision = &infrav1.HostProvision{ObjectMeta: metav1.ObjectMeta{Name: machine.Name, Namespace: machine.Namespace, Labels: map[string]string{"cluster.x-k8s.io/cluster-name": clusterName}}, Spec: infrav1.HostProvisionSpec{ClusterName: clusterName, MachineName: owner, Resources: machine.Spec.Resources, BootstrapSecretRef: corev1.LocalObjectReference{Name: bootstrap}, AgentTokenSecretRef: corev1.LocalObjectReference{Name: tokenName}}}
+		provision = newHostProvision(machine, owner, bootstrap, clusterName, tokenName)
 		if err := controllerutil.SetControllerReference(machine, provision, r.Scheme()); err != nil {
 			return ctrl.Result{}, err
 		}
@@ -115,6 +115,25 @@ func (r *ForgeMachineReconciler) Reconcile(ctx context.Context, req ctrl.Request
 		return ctrl.Result{}, err
 	}
 	return ctrl.Result{RequeueAfter: 3 * time.Second}, nil
+}
+
+func newHostProvision(machine *infrav1.ForgeMachine, owner, bootstrap, clusterName, tokenName string) *infrav1.HostProvision {
+	return &infrav1.HostProvision{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      machine.Name,
+			Namespace: machine.Namespace,
+			Labels:    map[string]string{"cluster.x-k8s.io/cluster-name": clusterName},
+		},
+		Spec: infrav1.HostProvisionSpec{
+			ClusterName:         clusterName,
+			MachineName:         owner,
+			HostClassRef:        machine.Spec.HostClassRef,
+			Selector:            *machine.Spec.Selector.DeepCopy(),
+			Resources:           machine.Spec.Resources,
+			BootstrapSecretRef:  corev1.LocalObjectReference{Name: bootstrap},
+			AgentTokenSecretRef: corev1.LocalObjectReference{Name: tokenName},
+		},
+	}
 }
 
 func (r *ForgeMachineReconciler) machineBootstrap(ctx context.Context, infra *infrav1.ForgeMachine) (string, string, string, error) {

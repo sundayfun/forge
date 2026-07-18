@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 
 	forgev1alpha1 "github.com/sunday/forge/api/v1alpha1"
 	appsv1 "k8s.io/api/apps/v1"
@@ -130,6 +131,9 @@ func ensureRuntimeCRDs(ctx context.Context, target client.Client) error {
 		crd := &unstructured.Unstructured{}
 		crd.SetGroupVersionKind(schema.GroupVersionKind{Group: "apiextensions.k8s.io", Version: "v1", Kind: "CustomResourceDefinition"})
 		crd.SetName(definition.name)
+		if strings.HasSuffix(definition.group, ".k8s.io") {
+			crd.SetAnnotations(map[string]string{"api-approved.kubernetes.io": "unapproved, experimental-only"})
+		}
 		crd.Object["spec"] = map[string]any{
 			"group":    definition.group,
 			"scope":    "Namespaced",

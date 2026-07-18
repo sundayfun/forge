@@ -24,6 +24,7 @@ const provisionFinalizer = "infrastructure.cluster.x-k8s.io/host-provider"
 type HostProvisionReconciler struct {
 	client.Client
 	Driver        driver.Driver
+	HostClassRef  string
 	AgentEndpoint string
 	AgentCA       []byte
 }
@@ -32,6 +33,9 @@ func (r *HostProvisionReconciler) Reconcile(ctx context.Context, req ctrl.Reques
 	provision := &infrav1.HostProvision{}
 	if err := r.Get(ctx, req.NamespacedName, provision); err != nil {
 		return ctrl.Result{}, client.IgnoreNotFound(err)
+	}
+	if r.HostClassRef != "" && provision.Spec.HostClassRef != r.HostClassRef {
+		return ctrl.Result{}, nil
 	}
 	if !provision.DeletionTimestamp.IsZero() {
 		if err := r.Driver.Delete(ctx, req.Namespace+"-"+req.Name); err != nil {
@@ -55,16 +59,23 @@ func (r *HostProvisionReconciler) Reconcile(ctx context.Context, req ctrl.Reques
 	if err := r.Get(ctx, types.NamespacedName{Namespace: provision.Namespace, Name: provision.Spec.AgentTokenSecretRef.Name}, token); err != nil {
 		return ctrl.Result{}, err
 	}
-	before := provision.DeepCopy()
-	provision.Status.Phase = infrav1.HostProvisionProvisioning
-	_ = r.Status().Patch(ctx, provision, client.MergeFrom(before))
+	if provision.Status.Phase == "" {
+		before := provision.DeepCopy()
+		provision.Status.Phase = infrav1.HostProvisionProvisioning
+		provision.Status.Message = "creating or starting the host"
+		if err := r.Status().Patch(ctx, provision, client.MergeFrom(before)); err != nil {
+			return ctrl.Result{}, err
+		}
+	}
 	host, err := r.Driver.Ensure(ctx, driver.Request{Name: provision.Namespace + "-" + provision.Name, ProvisionRef: provision.Namespace + "/" + provision.Name, Resources: provision.Spec.Resources, BootstrapData: bootstrap.Data["value"], AgentEndpoint: r.AgentEndpoint, AgentToken: string(token.Data["token"]), AgentCA: r.AgentCA})
-	before = provision.DeepCopy()
+	before := provision.DeepCopy()
 	if err != nil {
 		provision.Status.Phase = infrav1.HostProvisionFailed
 		provision.Status.Message = err.Error()
-		_ = r.Status().Patch(ctx, provision, client.MergeFrom(before))
-		return ctrl.Result{}, err
+		if patchErr := r.Status().Patch(ctx, provision, client.MergeFrom(before)); patchErr != nil {
+			return ctrl.Result{}, patchErr
+		}
+		return ctrl.Result{RequeueAfter: 5 * time.Second}, nil
 	}
 	provision.Status.Phase = infrav1.HostProvisionRunning
 	provision.Status.ProviderID = host.ProviderID

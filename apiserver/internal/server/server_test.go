@@ -77,7 +77,7 @@ func TestClusterNodePoolAndKubeconfigRoutes(t *testing.T) {
 	secret := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: cluster.Status.KubeconfigSecretRef, Namespace: cluster.Namespace}, Data: map[string][]byte{"value": []byte("apiVersion: v1\nkind: Config\n")}}
 	srv := New(fake.NewClientBuilder().WithScheme(scheme).WithObjects(tenant, cluster, secret).Build(), Config{AuthMode: "disabled"})
 
-	body := []byte(`{"metadata":{"name":"gpu"},"spec":{"replicas":1,"resources":{"cpus":2,"memory":"4Gi","disk":"20Gi","architecture":"native"}}}`)
+	body := []byte(`{"metadata":{"name":"gpu"},"spec":{"hostClassRef":"lima","replicas":1,"resources":{"cpus":2,"memory":"4Gi","disk":"20Gi","architecture":"native"}}}`)
 	response := httptest.NewRecorder()
 	srv.Handler().ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/v1/tenants/acme/clusters/train/node-pools", bytes.NewReader(body)))
 	if response.Code != http.StatusAccepted {

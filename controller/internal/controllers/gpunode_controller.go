@@ -18,23 +18,28 @@ func (r *GPUNodeReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 		return ctrl.Result{}, client.IgnoreNotFound(err)
 	}
 	before := node.DeepCopy()
-	if node.Status.Assignment == nil {
-		node.Status.Phase = forgev1alpha1.NodePhaseFree
-		node.Status.AvailableGPUs = node.Spec.GPUCount
-	} else if node.Status.Phase == "" || node.Status.Phase == forgev1alpha1.NodePhaseReserved || node.Status.Phase == forgev1alpha1.NodePhaseJoining {
-		node.Status.Phase = forgev1alpha1.NodePhaseReady
-		node.Status.AvailableGPUs = 0
-	}
-	if node.Spec.Simulated && (node.Status.LastHeartbeatTime == nil || time.Since(node.Status.LastHeartbeatTime.Time) > 30*time.Second) {
-		now := metav1.Now()
-		node.Status.LastHeartbeatTime = &now
+	if node.Status.Phase == "" {
+		node.Status.Phase = forgev1alpha1.NodePhasePending
 	}
 	node.Status.ObservedGeneration = node.Generation
-	setCondition(&node.Status.Conditions, node.Generation, forgev1alpha1.ConditionReady, metav1.ConditionTrue, "Healthy", "node inventory and supervisor heartbeat are healthy")
+	switch {
+	case !nodeEnabled(node):
+		setCondition(&node.Status.Conditions, node.Generation, forgev1alpha1.ConditionReady, metav1.ConditionFalse, "Disabled", "node is disabled for new assignments")
+	case node.Status.LastHeartbeatTime == nil:
+		setCondition(&node.Status.Conditions, node.Generation, forgev1alpha1.ConditionReady, metav1.ConditionFalse, "AwaitingHeartbeat", "waiting for the enrolled host agent to report inventory")
+	case time.Since(node.Status.LastHeartbeatTime.Time) > time.Minute:
+		setCondition(&node.Status.Conditions, node.Generation, forgev1alpha1.ConditionReady, metav1.ConditionFalse, "AgentOffline", "host agent heartbeat is stale")
+	default:
+		setCondition(&node.Status.Conditions, node.Generation, forgev1alpha1.ConditionReady, metav1.ConditionTrue, "Healthy", "node inventory and host agent heartbeat are healthy")
+	}
 	if err := patchStatus(ctx, r.Client, before, node); err != nil {
 		return ctrl.Result{}, err
 	}
 	return ctrl.Result{RequeueAfter: 30 * time.Second}, nil
+}
+
+func nodeEnabled(node *forgev1alpha1.GPUNode) bool {
+	return node.Spec.Enabled == nil || *node.Spec.Enabled
 }
 
 func (r *GPUNodeReconciler) SetupWithManager(mgr ctrl.Manager) error {

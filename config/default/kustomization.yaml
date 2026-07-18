@@ -3,7 +3,9 @@ kind: Kustomization
 resources:
 - namespace.yaml
 - rbac.yaml
+- kamaji-rbac.yaml
 - controller.yaml
 - capi-provider.yaml
 - apiserver.yaml
 - artifacts.yaml
+- hostclasses.yaml

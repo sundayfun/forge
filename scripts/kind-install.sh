@@ -9,10 +9,11 @@ capi_version="${CAPI_VERSION:-v1.13.1}"
 kamaji_capi_version="${KAMAJI_CAPI_VERSION:-v0.20.0}"
 kamaji_chart_version="${KAMAJI_CHART_VERSION:-0.0.0+latest}"
 cert_manager_version="${CERT_MANAGER_VERSION:-v1.21.0}"
+gateway_api_version="${GATEWAY_API_VERSION:-v1.5.1}"
 
 commands=(docker kind kubectl)
 if [[ "${backend}" == "capi" ]]; then
-  commands+=(helm)
+  commands+=(curl helm)
 fi
 for command in "${commands[@]}"; do
   command -v "${command}" >/dev/null || {
@@ -20,6 +21,27 @@ for command in "${commands[@]}"; do
     exit 1
   }
 done
+
+apply_release_manifest() {
+  local url=$1
+  local apply_mode=${2:-client}
+  local source rendered
+  source="$(mktemp -t forge-release.XXXXXX.yaml)"
+  rendered="$(mktemp -t forge-release-rendered.XXXXXX.yaml)"
+  curl -fsSL "${url}" -o "${source}"
+  sed -E \
+    -e 's/\$\{CACPPK_DYNAMIC_INFRASTRUCTURE_CLUSTER_PATCH:=false\}/true/g' \
+    -e 's/\$\{CACPPK_INFRASTRUCTURE_CLUSTERS:= \}/ForgeCluster/g' \
+    -e 's/\$\{[A-Z0-9_]+:=([^}]*)\}/\1/g' \
+    -e 's/,MachineWaitForVolumeDetachConsiderVolumeAttachments=true//g' \
+    "${source}" >"${rendered}"
+  if [[ "${apply_mode}" == "server" ]]; then
+    kubectl apply --server-side --force-conflicts -f "${rendered}"
+  else
+    kubectl apply -f "${rendered}"
+  fi
+  rm -f "${source}" "${rendered}"
+}
 
 kubectl config use-context "${context}" >/dev/null
 
@@ -47,15 +69,16 @@ if [[ "${backend}" == "capi" ]]; then
 
   helm repo add jetstack https://charts.jetstack.io --force-update
   helm repo add clastix https://clastix.github.io/charts --force-update
-  helm repo update
+  helm repo update jetstack clastix
   helm upgrade --install cert-manager jetstack/cert-manager \
     --namespace cert-manager --create-namespace \
     --version "${cert_manager_version}" --set crds.enabled=true --wait --timeout 5m
-  kubectl apply -f "https://github.com/kubernetes-sigs/cluster-api/releases/download/${capi_version}/cluster-api-components.yaml"
+  apply_release_manifest "https://github.com/kubernetes-sigs/cluster-api/releases/download/${capi_version}/cluster-api-components.yaml"
+  kubectl apply -f "https://github.com/kubernetes-sigs/gateway-api/releases/download/${gateway_api_version}/standard-install.yaml"
   helm upgrade --install kamaji clastix/kamaji \
     --namespace kamaji-system --create-namespace \
     --version "${kamaji_chart_version}" --set 'resources=null' --wait --timeout 8m
-  kubectl apply -f "https://github.com/clastix/cluster-api-control-plane-provider-kamaji/releases/download/${kamaji_capi_version}/control-plane-components.yaml"
+  apply_release_manifest "https://github.com/clastix/cluster-api-control-plane-provider-kamaji/releases/download/${kamaji_capi_version}/control-plane-components.yaml" server
   kubectl -n capi-system rollout status deployment/capi-controller-manager --timeout=300s
   kubectl -n kamaji-system rollout status deployment/capi-kamaji-controller-manager --timeout=300s
 else
@@ -69,7 +92,9 @@ kubectl apply -f config/crd/bases
 crds=(
   tenants.forge.sunday.io
   gpunodes.forge.sunday.io
+  hostclasses.forge.sunday.io
   workloadclusters.forge.sunday.io
+  artifactstores.forge.sunday.io
   nodepools.forge.sunday.io
   trainingruns.forge.sunday.io
   inferenceprofiles.forge.sunday.io
@@ -89,7 +114,7 @@ done
 
 kubectl apply -k config/default
 kubectl -n forge-system set image deployment/forge-controller controller="${image}"
-artifact_base_url="http://192.168.104.1:18081/artifacts"
+artifact_base_url="http://host.lima.internal:18081/artifacts"
 if [[ "${backend}" == "local" ]]; then
   artifact_base_url="http://forge-artifacts.forge-system.svc:8080/artifacts"
 fi

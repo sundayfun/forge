@@ -52,19 +52,25 @@ func workloadTarget(ctx context.Context, underlay client.Client, backend string,
 // Use the original Kamaji/CAPI kubeconfig for in-underlay reconciliation. The
 // copied Forge kubeconfig intentionally points at the host relay for users.
 func workloadKubeconfig(ctx context.Context, underlay client.Client, cluster *forgev1alpha1.WorkloadCluster) ([]byte, error) {
-	for _, name := range []string{cluster.Name + "-kubeconfig", cluster.Name + "-admin-kubeconfig"} {
+	sources := []struct {
+		name string
+		keys []string
+	}{
+		{name: cluster.Name + "-admin-kubeconfig", keys: []string{"admin.svc"}},
+		{name: cluster.Name + "-kubeconfig", keys: []string{"value", "kubeconfig"}},
+	}
+	for _, source := range sources {
 		secret := &corev1.Secret{}
-		if err := underlay.Get(ctx, types.NamespacedName{Namespace: cluster.Namespace, Name: name}, secret); err != nil {
+		if err := underlay.Get(ctx, types.NamespacedName{Namespace: cluster.Namespace, Name: source.name}, secret); err != nil {
 			if apierrors.IsNotFound(err) {
 				continue
 			}
 			return nil, err
 		}
-		if raw := secret.Data["value"]; len(raw) > 0 {
-			return raw, nil
-		}
-		if raw := secret.Data["kubeconfig"]; len(raw) > 0 {
-			return raw, nil
+		for _, key := range source.keys {
+			if raw := secret.Data[key]; len(raw) > 0 {
+				return raw, nil
+			}
 		}
 	}
 	return nil, fmt.Errorf("workload kubeconfig for %s/%s is not ready", cluster.Namespace, cluster.Name)

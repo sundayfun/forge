@@ -20,7 +20,10 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 )
 
-const workloadClusterFinalizer = "forge.sunday.io/workload-cluster"
+const (
+	workloadClusterFinalizer = "forge.sunday.io/workload-cluster"
+	workstationEndpointHost  = "192.168.104.2"
+)
 
 type WorkloadClusterReconciler struct {
 	client.Client
@@ -68,7 +71,7 @@ func (r *WorkloadClusterReconciler) reconcileCAPI(ctx context.Context, cluster *
 	if err := r.ensureForgeCluster(ctx, cluster, apiPort); err != nil {
 		return r.fail(ctx, cluster, "InfrastructureError", err)
 	}
-	if err := r.ensureKamajiControlPlane(ctx, cluster, konnectivityPort); err != nil {
+	if err := r.ensureKamajiControlPlane(ctx, cluster, apiPort, konnectivityPort); err != nil {
 		return r.fail(ctx, cluster, "CCPError", err)
 	}
 	if err := r.ensureCAPICluster(ctx, cluster, apiPort); err != nil {
@@ -87,15 +90,18 @@ func (r *WorkloadClusterReconciler) reconcileCAPI(ctx context.Context, cluster *
 		return r.fail(ctx, cluster, "KubeconfigError", err)
 	}
 	addonsReady := false
+	progressReason := "ControlPlaneProgressing"
+	progressMessage := "waiting for Kamaji, host relay, admin kubeconfig, and workload add-ons"
 	if kubeconfigReady {
 		target, _, targetErr := workloadTarget(ctx, r.Client, r.Config.WorkloadClusterBackend, cluster)
 		if targetErr != nil {
-			return r.fail(ctx, cluster, "WorkloadAPIError", targetErr)
-		}
-		if err := ensureWorkloadAddons(ctx, target, cluster); err != nil {
+			progressReason = "WorkloadAPIProgressing"
+			progressMessage = fmt.Sprintf("waiting for workload API: %v", targetErr)
+		} else if err := ensureWorkloadAddons(ctx, target, cluster); err != nil {
 			return r.fail(ctx, cluster, "AddonError", err)
+		} else {
+			addonsReady = true
 		}
-		addonsReady = true
 	}
 	readyNodes, err := r.readyNodes(ctx, cluster)
 	if err != nil {
@@ -103,7 +109,7 @@ func (r *WorkloadClusterReconciler) reconcileCAPI(ctx context.Context, cluster *
 	}
 	before := cluster.DeepCopy()
 	cluster.Status.Provider = "CAPI-Kamaji"
-	cluster.Status.CCPEndpoint = fmt.Sprintf("https://192.168.104.1:%d", apiPort)
+	cluster.Status.CCPEndpoint = fmt.Sprintf("https://%s:%d", workstationEndpointHost, apiPort)
 	cluster.Status.CAPIClusterRef = cluster.Name
 	cluster.Status.KubeconfigSecretRef = kubeconfigName
 	cluster.Status.ReadyNodes = readyNodes
@@ -113,7 +119,7 @@ func (r *WorkloadClusterReconciler) reconcileCAPI(ctx context.Context, cluster *
 		setCondition(&cluster.Status.Conditions, cluster.Generation, forgev1alpha1.ConditionReady, metav1.ConditionTrue, "ControlPlaneReady", "CCP, host relay, admin kubeconfig, and workload add-ons are ready")
 	} else {
 		cluster.Status.Phase = forgev1alpha1.PhaseProgressing
-		setCondition(&cluster.Status.Conditions, cluster.Generation, forgev1alpha1.ConditionReady, metav1.ConditionFalse, "ControlPlaneProgressing", "waiting for Kamaji, host relay, admin kubeconfig, and workload add-ons")
+		setCondition(&cluster.Status.Conditions, cluster.Generation, forgev1alpha1.ConditionReady, metav1.ConditionFalse, progressReason, progressMessage)
 	}
 	if err := patchStatus(ctx, r.Client, before, cluster); err != nil {
 		return ctrl.Result{}, err
@@ -123,24 +129,29 @@ func (r *WorkloadClusterReconciler) reconcileCAPI(ctx context.Context, cluster *
 
 func (r *WorkloadClusterReconciler) ensureForgeCluster(ctx context.Context, cluster *forgev1alpha1.WorkloadCluster, port int32) error {
 	obj := object("infrastructure.cluster.x-k8s.io", "v1alpha1", "ForgeCluster", cluster)
-	return r.ensureUnstructured(ctx, obj, map[string]any{"controlPlaneEndpoint": map[string]any{"host": "192.168.104.1", "port": int64(port)}, "externalManagedControlPlane": true})
+	return r.ensureUnstructured(ctx, obj, map[string]any{"controlPlaneEndpoint": map[string]any{"host": workstationEndpointHost, "port": int64(port)}, "externalManagedControlPlane": true})
 }
 
-func (r *WorkloadClusterReconciler) ensureKamajiControlPlane(ctx context.Context, cluster *forgev1alpha1.WorkloadCluster, konnectivityPort int32) error {
+func (r *WorkloadClusterReconciler) ensureKamajiControlPlane(ctx context.Context, cluster *forgev1alpha1.WorkloadCluster, apiPort, konnectivityPort int32) error {
 	obj := object("controlplane.cluster.x-k8s.io", "v1alpha2", "KamajiControlPlane", cluster)
-	spec := map[string]any{"version": version(cluster), "replicas": int64(1), "dataStoreName": "default", "addons": map[string]any{"coreDNS": map[string]any{}, "kubeProxy": map[string]any{}, "konnectivity": map[string]any{"server": map[string]any{"port": int64(konnectivityPort)}}}, "kubelet": map[string]any{"cgroupfs": "systemd", "preferredAddressTypes": []any{"InternalIP", "ExternalIP", "Hostname"}}, "network": map[string]any{"serviceType": "ClusterIP", "advertiseAddress": "192.168.104.1", "certSANs": []any{"192.168.104.1", "127.0.0.1", "localhost", cluster.Name + "." + cluster.Namespace + ".svc"}}}
+	gatewayEndpoint := fmt.Sprintf("host.lima.internal:%d", apiPort)
+	spec := map[string]any{"version": version(cluster), "replicas": int64(1), "dataStoreName": "default", "addons": map[string]any{"coreDNS": map[string]any{}, "kubeProxy": map[string]any{}, "konnectivity": map[string]any{"server": map[string]any{"port": int64(konnectivityPort)}}}, "kubelet": map[string]any{"cgroupfs": "systemd", "preferredAddressTypes": []any{"InternalIP", "ExternalIP", "Hostname"}}, "network": map[string]any{"serviceType": "ClusterIP", "advertiseAddress": workstationEndpointHost, "certSANs": []any{workstationEndpointHost, "127.0.0.1", "localhost", cluster.Name + "." + cluster.Namespace + ".svc"}, "gateway": map[string]any{"name": "forge-host-relay", "namespace": "forge-system", "hostname": gatewayEndpoint, "port": int64(apiPort)}}}
 	return r.ensureUnstructured(ctx, obj, spec)
 }
 
 func (r *WorkloadClusterReconciler) ensureCAPICluster(ctx context.Context, cluster *forgev1alpha1.WorkloadCluster, port int32) error {
 	obj := object("cluster.x-k8s.io", "v1beta2", "Cluster", cluster)
-	spec := map[string]any{"clusterNetwork": map[string]any{"pods": map[string]any{"cidrBlocks": []any{podCIDR(cluster)}}, "services": map[string]any{"cidrBlocks": []any{serviceCIDR(cluster)}}, "serviceDomain": "cluster.local"}, "controlPlaneEndpoint": map[string]any{"host": "192.168.104.1", "port": int64(port)}, "controlPlaneRef": map[string]any{"apiVersion": "controlplane.cluster.x-k8s.io/v1alpha2", "kind": "KamajiControlPlane", "name": cluster.Name, "namespace": cluster.Namespace}, "infrastructureRef": map[string]any{"apiVersion": "infrastructure.cluster.x-k8s.io/v1alpha1", "kind": "ForgeCluster", "name": cluster.Name, "namespace": cluster.Namespace}}
+	spec := map[string]any{"clusterNetwork": map[string]any{"pods": map[string]any{"cidrBlocks": []any{podCIDR(cluster)}}, "services": map[string]any{"cidrBlocks": []any{serviceCIDR(cluster)}}, "serviceDomain": "cluster.local"}, "controlPlaneEndpoint": map[string]any{"host": workstationEndpointHost, "port": int64(port)}, "controlPlaneRef": capiReference("controlplane.cluster.x-k8s.io", "KamajiControlPlane", cluster.Name), "infrastructureRef": capiReference("infrastructure.cluster.x-k8s.io", "ForgeCluster", cluster.Name)}
 	return r.ensureUnstructured(ctx, obj, spec)
+}
+
+func capiReference(apiGroup, kind, name string) map[string]any {
+	return map[string]any{"apiGroup": apiGroup, "kind": kind, "name": name}
 }
 
 func (r *WorkloadClusterReconciler) ensureHostEndpoint(ctx context.Context, cluster *forgev1alpha1.WorkloadCluster, apiPort, konnectivityPort int32) error {
 	obj := object("infrastructure.cluster.x-k8s.io", "v1alpha1", "HostEndpoint", cluster)
-	spec := map[string]any{"advertiseAddress": "192.168.104.1", "serviceRef": map[string]any{"name": cluster.Name}, "ports": []any{map[string]any{"name": "kube-apiserver", "listenPort": int64(apiPort), "targetPort": int64(6443)}, map[string]any{"name": "konnectivity", "listenPort": int64(konnectivityPort), "targetPort": int64(konnectivityPort)}}}
+	spec := map[string]any{"advertiseAddress": workstationEndpointHost, "serviceRef": map[string]any{"name": cluster.Name}, "ports": []any{map[string]any{"name": "kube-apiserver", "listenPort": int64(apiPort), "targetPort": int64(6443)}, map[string]any{"name": "konnectivity", "listenPort": int64(konnectivityPort), "targetPort": int64(konnectivityPort)}}}
 	return r.ensureUnstructured(ctx, obj, spec)
 }
 
@@ -169,8 +180,12 @@ func (r *WorkloadClusterReconciler) endpointReady(ctx context.Context, cluster *
 func (r *WorkloadClusterReconciler) ensureUserKubeconfig(ctx context.Context, cluster *forgev1alpha1.WorkloadCluster, port int32) (string, bool, error) {
 	name := cluster.Name + "-forge-admin-kubeconfig"
 	existing := &corev1.Secret{}
+	existingFound := false
 	if err := r.Get(ctx, types.NamespacedName{Namespace: cluster.Namespace, Name: name}, existing); err == nil {
-		return name, true, nil
+		existingFound = true
+		if err := validateKubeconfig(existing.Data["value"]); err == nil {
+			return name, true, nil
+		}
 	} else if !apierrors.IsNotFound(err) {
 		return name, false, err
 	}
@@ -183,9 +198,22 @@ func (r *WorkloadClusterReconciler) ensureUserKubeconfig(ctx context.Context, cl
 		if len(raw) == 0 {
 			raw = source.Data["kubeconfig"]
 		}
+		if len(raw) == 0 {
+			continue
+		}
 		rewritten, err := rewriteKubeconfig(raw, fmt.Sprintf("https://127.0.0.1:%d", port))
 		if err != nil {
 			return name, false, err
+		}
+		if existingFound {
+			before := existing.DeepCopy()
+			existing.Data = map[string][]byte{"value": rewritten}
+			existing.Labels = map[string]string{LabelManagedBy: ManagedByForge, LabelWorkloadCluster: cluster.Name}
+			existing.OwnerReferences = []metav1.OwnerReference{*metav1.NewControllerRef(cluster, forgev1alpha1.GroupVersion.WithKind("WorkloadCluster"))}
+			if err := r.Patch(ctx, existing, client.MergeFrom(before)); err != nil {
+				return name, false, err
+			}
+			return name, true, nil
 		}
 		secret := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: cluster.Namespace, Labels: map[string]string{LabelManagedBy: ManagedByForge, LabelWorkloadCluster: cluster.Name}, OwnerReferences: []metav1.OwnerReference{*metav1.NewControllerRef(cluster, forgev1alpha1.GroupVersion.WithKind("WorkloadCluster"))}}, Data: map[string][]byte{"value": rewritten}}
 		if err := r.Create(ctx, secret); err != nil {
@@ -201,10 +229,18 @@ func rewriteKubeconfig(raw []byte, server string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	if len(cfg.Clusters) == 0 {
+		return nil, fmt.Errorf("kubeconfig contains no clusters")
+	}
 	for _, cluster := range cfg.Clusters {
 		cluster.Server = server
 	}
 	return clientcmd.Write(*cfg)
+}
+
+func validateKubeconfig(raw []byte) error {
+	_, err := rewriteKubeconfig(raw, "https://127.0.0.1")
+	return err
 }
 
 func (r *WorkloadClusterReconciler) readyNodes(ctx context.Context, cluster *forgev1alpha1.WorkloadCluster) (int32, error) {

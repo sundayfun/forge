@@ -27,6 +27,7 @@ type ForgeClusterStatus struct {
 
 // +kubebuilder:object:root=true
 // +kubebuilder:resource:scope=Namespaced,categories=cluster-api
+// +kubebuilder:metadata:labels="cluster.x-k8s.io/v1beta2=v1alpha1"
 // +kubebuilder:subresource:status
 type ForgeCluster struct {
 	metav1.TypeMeta   `json:",inline"`
@@ -56,8 +57,11 @@ type MachineResources struct {
 }
 
 type ForgeMachineSpec struct {
-	Resources  MachineResources `json:"resources"`
-	ProviderID *string          `json:"providerID,omitempty"`
+	// +kubebuilder:validation:MinLength=1
+	HostClassRef string               `json:"hostClassRef"`
+	Selector     metav1.LabelSelector `json:"selector,omitempty"`
+	Resources    MachineResources     `json:"resources"`
+	ProviderID   *string              `json:"providerID,omitempty"`
 }
 
 type MachineAddress struct {
@@ -75,6 +79,7 @@ type ForgeMachineStatus struct {
 
 // +kubebuilder:object:root=true
 // +kubebuilder:resource:scope=Namespaced,categories=cluster-api
+// +kubebuilder:metadata:labels="cluster.x-k8s.io/v1beta2=v1alpha1"
 // +kubebuilder:subresource:status
 type ForgeMachine struct {
 	metav1.TypeMeta   `json:",inline"`
@@ -100,6 +105,7 @@ type ForgeMachineTemplateSpec struct {
 
 // +kubebuilder:object:root=true
 // +kubebuilder:resource:scope=Namespaced,categories=cluster-api
+// +kubebuilder:metadata:labels="cluster.x-k8s.io/v1beta2=v1alpha1"
 type ForgeMachineTemplate struct {
 	metav1.TypeMeta   `json:",inline"`
 	metav1.ObjectMeta `json:"metadata,omitempty"`
@@ -125,15 +131,41 @@ const (
 )
 
 type HostProvisionSpec struct {
-	ClusterName         string                      `json:"clusterName"`
-	MachineName         string                      `json:"machineName"`
+	ClusterName string `json:"clusterName"`
+	MachineName string `json:"machineName"`
+	// +kubebuilder:validation:MinLength=1
+	HostClassRef        string                      `json:"hostClassRef"`
+	Selector            metav1.LabelSelector        `json:"selector,omitempty"`
 	Resources           MachineResources            `json:"resources"`
 	BootstrapSecretRef  corev1.LocalObjectReference `json:"bootstrapSecretRef"`
 	AgentTokenSecretRef corev1.LocalObjectReference `json:"agentTokenSecretRef"`
 }
 
+// +kubebuilder:validation:Enum=Prepare;Join;Cleanup
+type HostOperationType string
+
+const (
+	HostOperationPrepare HostOperationType = "Prepare"
+	HostOperationJoin    HostOperationType = "Join"
+	HostOperationCleanup HostOperationType = "Cleanup"
+)
+
+// +kubebuilder:validation:Enum=Pending;Running;Succeeded;Failed
+type HostOperationState string
+
+const (
+	HostOperationPending   HostOperationState = "Pending"
+	HostOperationRunning   HostOperationState = "Running"
+	HostOperationSucceeded HostOperationState = "Succeeded"
+	HostOperationFailed    HostOperationState = "Failed"
+)
+
 type HostProvisionStatus struct {
 	Phase             HostProvisionPhase `json:"phase,omitempty"`
+	GPUNodeRef        string             `json:"gpuNodeRef,omitempty"`
+	OperationID       string             `json:"operationID,omitempty"`
+	OperationType     HostOperationType  `json:"operationType,omitempty"`
+	OperationState    HostOperationState `json:"operationState,omitempty"`
 	ProviderID        string             `json:"providerID,omitempty"`
 	Addresses         []MachineAddress   `json:"addresses,omitempty"`
 	LastHeartbeatTime *metav1.Time       `json:"lastHeartbeatTime,omitempty"`

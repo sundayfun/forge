@@ -40,28 +40,79 @@ spec:
           spec:
             properties:
               address:
+                description: Address is the operator-supplied management address used
+                  during enrollment.
+                minLength: 1
                 type: string
-              gpuCount:
-                format: int32
-                minimum: 1
-                type: integer
-              gpuModel:
-                type: string
-              simulated:
+              enabled:
+                default: true
+                description: Enabled controls whether the node is eligible for a new
+                  assignment.
                 type: boolean
-              site:
-                type: string
+              placementLabels:
+                additionalProperties:
+                  type: string
+                description: PlacementLabels are matched against HostClass and NodePool
+                  selectors.
+                type: object
             required:
-            - gpuCount
-            - gpuModel
+            - address
             type: object
           status:
             properties:
+              activeOperation:
+                properties:
+                  id:
+                    type: string
+                  lastUpdatedTime:
+                    format: date-time
+                    type: string
+                  message:
+                    type: string
+                  startedAt:
+                    format: date-time
+                    type: string
+                  state:
+                    enum:
+                    - Pending
+                    - Running
+                    - Succeeded
+                    - Failed
+                    type: string
+                  type:
+                    enum:
+                    - Prepare
+                    - Join
+                    - Cleanup
+                    type: string
+                required:
+                - id
+                - state
+                - type
+                type: object
+              addresses:
+                items:
+                  properties:
+                    address:
+                      type: string
+                    type:
+                      type: string
+                  required:
+                  - address
+                  - type
+                  type: object
+                type: array
+              agentVersion:
+                type: string
               assignment:
                 properties:
                   clusterName:
                     type: string
+                  hostProvisionRef:
+                    type: string
                   namespace:
+                    type: string
+                  nodePoolName:
                     type: string
                   purpose:
                     enum:
@@ -70,12 +121,11 @@ spec:
                     type: string
                 required:
                 - clusterName
+                - hostProvisionRef
                 - namespace
+                - nodePoolName
                 - purpose
                 type: object
-              availableGPUs:
-                format: int32
-                type: integer
               conditions:
                 items:
                   description: Condition contains details for one aspect of the current
@@ -132,20 +182,71 @@ spec:
                   - type
                   type: object
                 type: array
+              cpu:
+                properties:
+                  architecture:
+                    type: string
+                  cores:
+                    format: int32
+                    minimum: 0
+                    type: integer
+                  model:
+                    type: string
+                type: object
+              disks:
+                items:
+                  properties:
+                    capacity:
+                      type: string
+                    name:
+                      type: string
+                    rotational:
+                      type: boolean
+                  required:
+                  - capacity
+                  - name
+                  type: object
+                type: array
               lastHeartbeatTime:
                 format: date-time
                 type: string
+              memory:
+                type: string
+              nvidiaGPU:
+                properties:
+                  count:
+                    format: int32
+                    minimum: 0
+                    type: integer
+                  model:
+                    type: string
+                  uuids:
+                    items:
+                      type: string
+                    type: array
+                type: object
               observedGeneration:
                 format: int64
                 type: integer
+              os:
+                properties:
+                  kernel:
+                    type: string
+                  name:
+                    type: string
+                  version:
+                    type: string
+                type: object
               phase:
                 enum:
+                - Pending
                 - Free
                 - Reserved
-                - Resetting
+                - Preparing
                 - Joining
                 - Ready
                 - Draining
+                - Cleaning
                 - Quarantined
                 type: string
             type: object

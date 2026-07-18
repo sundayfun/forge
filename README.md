@@ -23,4 +23,7 @@ Kamaji/Lima WorkloadCluster with `just kind-up`, `just kind-install`,
 `just local`, and `just workload-smoke`.
 
 See [the design](docs/design.md), [the execution plan](docs/execution-plan.md),
-and [local development instructions](docs/local-development.md).
+the [bare-metal implementation plan](docs/bare-metal-implementation-plan.md),
+and [local development instructions](docs/local-development.md). Contributors
+should also review the repository-specific [guidelines](AGENTS.md) before making
+changes.

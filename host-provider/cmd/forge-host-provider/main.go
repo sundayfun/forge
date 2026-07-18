@@ -36,7 +36,7 @@ func main() {
 		ctrl.Log.Error(err, "create agent server")
 		os.Exit(1)
 	}
-	reconcilers := []interface{ SetupWithManager(ctrl.Manager) error }{&controllers.HostProvisionReconciler{Client: mgr.GetClient(), Driver: driver.NewLima(), AgentEndpoint: "https://host.lima.internal:18090", AgentCA: agent.CA()}, controllers.NewHostEndpointReconciler(mgr.GetClient())}
+	reconcilers := []interface{ SetupWithManager(ctrl.Manager) error }{&controllers.HostProvisionReconciler{Client: mgr.GetClient(), Driver: driver.NewLima(), HostClassRef: "lima", AgentEndpoint: "https://host.lima.internal:18090", AgentCA: agent.CA()}, controllers.NewHostEndpointReconciler(mgr.GetClient())}
 	for _, reconciler := range reconcilers {
 		if err := reconciler.SetupWithManager(mgr); err != nil {
 			ctrl.Log.Error(err, "setup reconciler")

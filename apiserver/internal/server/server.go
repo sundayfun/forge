@@ -167,6 +167,10 @@ func (s *Server) createNode(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, obj) {
 		return
 	}
+	if obj.Spec.Address == "" {
+		writeError(w, http.StatusBadRequest, "spec.address is required")
+		return
+	}
 	obj.TypeMeta = metav1.TypeMeta{APIVersion: forgev1alpha1.GroupVersion.String(), Kind: "GPUNode"}
 	s.create(w, r, obj)
 }
@@ -368,6 +372,10 @@ func (s *Server) createNodePool(w http.ResponseWriter, r *http.Request) {
 	}
 	if obj.Spec.ClusterRef != "" && obj.Spec.ClusterRef != cluster.Name {
 		writeError(w, http.StatusBadRequest, "spec.clusterRef must match the cluster in the URL")
+		return
+	}
+	if obj.Spec.HostClassRef == "" {
+		writeError(w, http.StatusBadRequest, "spec.hostClassRef is required")
 		return
 	}
 	obj.TypeMeta = metav1.TypeMeta{APIVersion: forgev1alpha1.GroupVersion.String(), Kind: "NodePool"}

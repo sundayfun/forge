@@ -38,6 +38,14 @@
    - Add a Zellij layout for the host provider, API/artifact forwards, and logs.
    - Add fast underlay simulation and real Kamaji/Lima smoke workflows.
 
+6. **Bare-metal contracts**
+   - Separate operator intent from agent-discovered `GPUNode` inventory and add
+     the full bare-metal lifecycle and durable operation states.
+   - Add `HostClass` and `ArtifactStore`, require NodePool host-class placement,
+     and carry placement intent through Forge machine and host contracts.
+   - Ship the `lima` and `baremetal-nvidia` HostClasses and generated CRDs while
+     keeping the workstation provider scoped to Lima.
+
 ## Verification gates
 
 - `just generate`: regenerate all API code and CRDs.
@@ -48,6 +56,12 @@
   CAPI underlay and Zellij processes are running.
 
 ## Next production increments
+
+The agreed next milestone is the
+[bare-metal GPU vertical slice](bare-metal-implementation-plan.md). Its phases,
+failure semantics, version pins, and release gates are the source of truth for
+resuming implementation. Phase 1 is complete; resume with Phase 2 enrollment,
+reservation, and host lifecycle.
 
 1. Replace host port-forward relays with durable routed or load-balanced CCP
    endpoints.

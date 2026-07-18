@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 
 	infrav1 "github.com/sunday/forge/capi-provider/api/v1alpha1"
@@ -47,7 +48,11 @@ func (d *Lima) Ensure(ctx context.Context, request Request) (Host, error) {
 	if err != nil {
 		return Host{}, err
 	}
-	template, err := d.template(request, bootstrap)
+	relayPort, err := bootstrapAPIPort(bootstrapData)
+	if err != nil {
+		return Host{}, err
+	}
+	template, err := d.template(request, bootstrap, relayPort)
 	if err != nil {
 		return Host{}, err
 	}
@@ -85,9 +90,25 @@ func (d *Lima) Delete(ctx context.Context, requestName string) error {
 	return nil
 }
 
-func (d *Lima) template(request Request, bootstrap string) ([]byte, error) {
+func (d *Lima) template(request Request, bootstrap string, relayPort int) ([]byte, error) {
 	var provision strings.Builder
 	provision.WriteString("#!/usr/bin/env bash\nset -euo pipefail\n")
+	provision.WriteString("printf 'br_netfilter\\n' > /etc/modules-load.d/forge-kubernetes.conf\n")
+	provision.WriteString("modprobe br_netfilter\n")
+	provision.WriteString("printf 'net.bridge.bridge-nf-call-iptables = 1\\nnet.bridge.bridge-nf-call-ip6tables = 1\\nnet.ipv4.ip_forward = 1\\n' > /etc/sysctl.d/99-forge-kubernetes.conf\n")
+	provision.WriteString("sysctl --system\n")
+	provision.WriteString("FORGE_NO_PROXY='127.0.0.1,localhost,host.lima.internal,.svc,.cluster.local,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16'\n")
+	provision.WriteString("export NO_PROXY=\"${NO_PROXY:+${NO_PROXY},}${FORGE_NO_PROXY}\"\n")
+	provision.WriteString("export no_proxy=\"${no_proxy:+${no_proxy},}${FORGE_NO_PROXY}\"\n")
+	provision.WriteString("FORGE_LIMA_HOST_IP=\"$(getent ahostsv4 host.lima.internal | awk 'NR == 1 { print $1 }')\"\n")
+	provision.WriteString("iptables -t nat -C OUTPUT -p tcp -d \"${FORGE_LIMA_HOST_IP}\" --dport 6443 -j DNAT --to-destination \"${FORGE_LIMA_HOST_IP}:")
+	provision.WriteString(strconv.Itoa(relayPort))
+	provision.WriteString("\" 2>/dev/null || iptables -t nat -A OUTPUT -p tcp -d \"${FORGE_LIMA_HOST_IP}\" --dport 6443 -j DNAT --to-destination \"${FORGE_LIMA_HOST_IP}:")
+	provision.WriteString(strconv.Itoa(relayPort))
+	provision.WriteString("\"\n")
+	provision.WriteString("install -d /etc/systemd/system/kubelet.service.d\n")
+	provision.WriteString("printf '[Service]\\nEnvironment=\"NO_PROXY=%s\"\\nEnvironment=\"no_proxy=%s\"\\n' \"${FORGE_NO_PROXY}\" \"${FORGE_NO_PROXY}\" > /etc/systemd/system/kubelet.service.d/20-forge-no-proxy.conf\n")
+	provision.WriteString("systemctl daemon-reload\n")
 	if d.AgentBinary != "" {
 		absolute, err := filepath.Abs(d.AgentBinary)
 		if err != nil {
@@ -129,6 +150,20 @@ func (d *Lima) template(request Request, bootstrap string) ([]byte, error) {
 	}
 	yaml += "provision:\n- mode: system\n  script: |\n" + indent(provision.String(), "    ")
 	return []byte(yaml), nil
+}
+
+var bootstrapAPIEndpointPattern = regexp.MustCompile(`(?m)^\s*apiServerEndpoint:\s*(?:\[[^]]+\]|[^:\s]+):([0-9]+)\s*$`)
+
+func bootstrapAPIPort(data []byte) (int, error) {
+	match := bootstrapAPIEndpointPattern.FindSubmatch(data)
+	if len(match) != 2 {
+		return 0, fmt.Errorf("bootstrap data has no kubeadm API server endpoint")
+	}
+	port, err := strconv.Atoi(string(match[1]))
+	if err != nil || port < 1 || port > 65535 {
+		return 0, fmt.Errorf("bootstrap data has invalid kubeadm API server port %q", match[1])
+	}
+	return port, nil
 }
 
 func limaName(value string) string {
