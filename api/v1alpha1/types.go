@@ -144,6 +144,16 @@ type NVIDIAInventory struct {
 	UUIDs []string `json:"uuids,omitempty"`
 }
 
+type NodeRuntimeInventory struct {
+	Architecture                  string `json:"architecture,omitempty"`
+	ContainerdVersion             string `json:"containerdVersion,omitempty"`
+	RuncVersion                   string `json:"runcVersion,omitempty"`
+	CNIPluginsVersion             string `json:"cniPluginsVersion,omitempty"`
+	CRIToolsVersion               string `json:"criToolsVersion,omitempty"`
+	NVIDIAContainerToolkitVersion string `json:"nvidiaContainerToolkitVersion,omitempty"`
+	CgroupMode                    string `json:"cgroupMode,omitempty"`
+}
+
 type NodeAssignment struct {
 	Namespace        string         `json:"namespace"`
 	ClusterName      string         `json:"clusterName"`
@@ -170,6 +180,8 @@ type GPUNodeStatus struct {
 	OS                 NodeOSInventory      `json:"os,omitempty"`
 	Addresses          []NodeAddress        `json:"addresses,omitempty"`
 	NVIDIAGPU          NVIDIAInventory      `json:"nvidiaGPU,omitempty"`
+	MachineID          string               `json:"machineID,omitempty"`
+	Runtime            NodeRuntimeInventory `json:"runtime,omitempty"`
 	AgentVersion       string               `json:"agentVersion,omitempty"`
 	LastHeartbeatTime  *metav1.Time         `json:"lastHeartbeatTime,omitempty"`
 	ActiveOperation    *NodeOperationStatus `json:"activeOperation,omitempty"`
@@ -252,7 +264,7 @@ type WorkloadClusterSpec struct {
 	TenantRef        string         `json:"tenantRef"`
 	Purpose          ClusterPurpose `json:"purpose"`
 	ArtifactStoreRef string         `json:"artifactStoreRef,omitempty"`
-	// +kubebuilder:default="v1.36.1"
+	// +kubebuilder:default="v1.36.2"
 	// +kubebuilder:validation:Pattern=`^v[0-9]+\.[0-9]+\.[0-9]+$`
 	// +kubebuilder:validation:XValidation:rule="self == oldSelf",message="kubernetesVersion is immutable"
 	KubernetesVersion string             `json:"kubernetesVersion,omitempty"`

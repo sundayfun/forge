@@ -29,6 +29,29 @@ func TestKubernetesInstallCommandSupportsCommonLinuxPackageManagers(t *testing.T
 	}
 }
 
+func TestKubeletExtraArgsPermitLegacyCgroupHosts(t *testing.T) {
+	args := kubeletExtraArgs()
+	want := map[string]string{
+		"provider-id":   "{{ forge_provider_id }}",
+		"fail-cgroupv1": "false",
+	}
+	for _, raw := range args {
+		arg, ok := raw.(map[string]any)
+		if !ok {
+			t.Fatalf("unexpected kubelet argument: %#v", raw)
+		}
+		name, _ := arg["name"].(string)
+		value, _ := arg["value"].(string)
+		if expected, found := want[name]; !found || expected != value {
+			t.Fatalf("unexpected kubelet argument: %#v", arg)
+		}
+		delete(want, name)
+	}
+	if len(want) != 0 {
+		t.Fatalf("missing kubelet arguments: %#v", want)
+	}
+}
+
 func TestForgeMachineTemplateCarriesPlacementContract(t *testing.T) {
 	pool := &forgev1alpha1.NodePool{Spec: forgev1alpha1.NodePoolSpec{
 		HostClassRef: "baremetal-nvidia",

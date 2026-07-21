@@ -14,6 +14,7 @@ export FORGE_HOST_AGENT_IMAGE := env("FORGE_HOST_AGENT_IMAGE", "forge-host-agent
 export FORGE_CLI_IMAGE := env("FORGE_CLI_IMAGE", "forge-cli:dev")
 export FORGE_RUNTIME_SIM_IMAGE := env("FORGE_RUNTIME_SIM_IMAGE", "forge-runtime-sim:dev")
 baremetal_agent_arch := env("FORGE_BAREMETAL_AGENT_ARCH", "amd64")
+baremetal_runtime_version := "2.3.3-2"
 
 default: 
     @just --list
@@ -54,8 +55,12 @@ host-assets: image-runtime-sim
     GOOS=linux GOARCH="$(go env GOARCH)" CGO_ENABLED=0 go build -o "bin/forge-host-helper-linux-$(go env GOARCH)" ./host-agent/cmd/forge-host-helper
     docker save --output bin/forge-runtime-image.tar {{FORGE_RUNTIME_SIM_IMAGE}}
 
-# Cross-compile the binaries copied by the bare-metal enrollment playbook.
-baremetal-agent-assets:
+# Download checksum-pinned upstream host runtime components and assemble one enrollment bundle.
+baremetal-runtime-assets:
+    bash hack/build-baremetal-runtime-bundle.sh {{baremetal_agent_arch}} "bin/forge-baremetal-runtime-{{baremetal_runtime_version}}-linux-{{baremetal_agent_arch}}.tar.gz"
+
+# Cross-compile every asset copied by the bare-metal enrollment playbook.
+baremetal-agent-assets: baremetal-runtime-assets
     mkdir -p bin
     GOOS=linux GOARCH={{baremetal_agent_arch}} CGO_ENABLED=0 go build -o "bin/forge-host-agent-linux-{{baremetal_agent_arch}}" ./host-agent/cmd/forge-host-agent
     GOOS=linux GOARCH={{baremetal_agent_arch}} CGO_ENABLED=0 go build -o "bin/forge-host-helper-linux-{{baremetal_agent_arch}}" ./host-agent/cmd/forge-host-helper
@@ -149,8 +154,8 @@ test-kind: control-plane-images
 
 # Validate the enrollment playbook without connecting to a host.
 ansible-syntax:
-    command -v ansible-playbook >/dev/null
-    ansible-playbook --syntax-check -i localhost, ansible/enroll.yml -e forge_enrollment_bundle_path=/tmp/forge-enrollment.json -e forge_agent_binary=/tmp/forge-host-agent -e forge_host_helper_binary=/tmp/forge-host-helper
+    hack/ansible-playbook --syntax-check -i localhost, ansible/enroll.yml -e forge_enrollment_bundle_path=/tmp/forge-enrollment.json -e forge_agent_binary=/tmp/forge-host-agent -e forge_host_helper_binary=/tmp/forge-host-helper -e forge_runtime_bundle=/tmp/forge-runtime.tar.gz
+    hack/ansible-playbook --syntax-check -i localhost, ansible/runtime-upgrade.yml -e forge_host_helper_binary=/tmp/forge-host-helper -e forge_runtime_bundle=/tmp/forge-runtime.tar.gz
 
 # Exercise the outbound mTLS agent and bare-metal lifecycle in an installed kind underlay.
 test-baremetal-sim: control-plane-images

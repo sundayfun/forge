@@ -160,7 +160,7 @@ func clusterCommand(cfg *clientConfig) *cobra.Command {
 		return cfg.request(http.MethodPost, fmt.Sprintf("/v1/tenants/%s/clusters", args[0]), map[string]any{"metadata": map[string]any{"name": args[1]}, "spec": map[string]any{"purpose": purpose, "artifactStoreRef": artifactStore, "kubernetesVersion": kubernetesVersion, "network": map[string]any{"podCIDR": podCIDR, "serviceCIDR": serviceCIDR}, "addons": map[string]any{"cni": "Flannel", "runtimeProfile": "LocalSim"}}})
 	}}
 	create.Flags().StringVar(&purpose, "purpose", "training", "training or inference")
-	create.Flags().StringVar(&kubernetesVersion, "kubernetes-version", "v1.36.1", "immutable workload Kubernetes version")
+	create.Flags().StringVar(&kubernetesVersion, "kubernetes-version", "v1.36.2", "immutable workload Kubernetes version")
 	create.Flags().StringVar(&podCIDR, "pod-cidr", "10.244.0.0/16", "workload pod CIDR")
 	create.Flags().StringVar(&serviceCIDR, "service-cidr", "10.96.0.0/12", "workload service CIDR")
 	create.Flags().StringVar(&artifactStore, "artifact-store", "", "ArtifactStore name")
@@ -198,7 +198,7 @@ func nodePoolCommand(cfg *clientConfig) *cobra.Command {
 	create.Flags().StringVar(&memory, "memory", "4Gi", "memory per node")
 	create.Flags().StringVar(&disk, "disk", "20Gi", "disk per node")
 	create.Flags().StringVar(&architecture, "architecture", "native", "amd64, arm64, or native")
-	create.Flags().StringVar(&gpuModel, "gpu-model", "NVIDIA-SIM", "GPU model label")
+	create.Flags().StringVar(&gpuModel, "gpu-model", "", "exact NVIDIA model; empty matches any model")
 	create.Flags().Int32Var(&gpus, "gpus", 0, "GPUs per node")
 	create.Flags().BoolVar(&simulatedGPU, "simulated-gpu", false, "describe a simulated GPU")
 	list := &cobra.Command{Use: "list TENANT CLUSTER", Args: cobra.ExactArgs(2), RunE: func(_ *cobra.Command, args []string) error {

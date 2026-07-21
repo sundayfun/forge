@@ -31,6 +31,6 @@ or create a real Kamaji/Lima WorkloadCluster with `just kind-up`,
 
 See [the repository layout](docs/repository-layout.md),
 [the design](docs/design.md), [the execution plan](docs/execution-plan.md), the
-[bare-metal implementation plan](docs/bare-metal-implementation-plan.md), and
+[bare-metal runtime and in-place upgrade guide](docs/bare-metal-runtime.md), and
 [local development instructions](docs/local-development.md). Contributors should
 also review the repository-specific [guidelines](AGENTS.md) before making changes.

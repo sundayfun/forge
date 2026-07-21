@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -20,42 +21,57 @@ import (
 )
 
 type nodeInitOptions struct {
-	Username       string
-	PasswordStdin  bool
-	Playbook       string
-	AgentBinary    string
-	HelperBinary   string
-	AnsibleCommand string
+	Username        string
+	PasswordStdin   bool
+	ExistingSSHAuth bool
+	Playbook        string
+	AgentBinary     string
+	HelperBinary    string
+	RuntimeBundle   string
+	AnsibleCommand  string
+	AllowTakeover   bool
+	RegenerateID    bool
 }
 
 type externalCommandRunner func(context.Context, string, []string) error
 
 func newNodeInitCommand(cfg *clientConfig) *cobra.Command {
 	arch := envOr("FORGE_BAREMETAL_AGENT_ARCH", "amd64")
+	const runtimeVersion = "2.3.3-2"
 	opts := nodeInitOptions{
 		Playbook:       "ansible/enroll.yml",
 		AgentBinary:    "bin/forge-host-agent-linux-" + arch,
 		HelperBinary:   "bin/forge-host-helper-linux-" + arch,
-		AnsibleCommand: "ansible-playbook",
+		RuntimeBundle:  "bin/forge-baremetal-runtime-" + runtimeVersion + "-linux-" + arch + ".tar.gz",
+		AnsibleCommand: "hack/ansible-playbook",
 	}
 	cmd := &cobra.Command{
 		Use:   "init NAME",
-		Short: "Initialize a registered node over password-authenticated SSH",
+		Short: "Initialize a registered node over SSH",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			password, err := readSSHPassword(os.Stdin, os.Stderr, opts.PasswordStdin)
-			if err != nil {
-				return err
+			var password string
+			if !opts.ExistingSSHAuth {
+				var err error
+				password, err = readSSHPassword(os.Stdin, os.Stderr, opts.PasswordStdin)
+				if err != nil {
+					return err
+				}
 			}
 			return initializeNode(cmd.Context(), cfg, args[0], opts, password, runExternalCommand)
 		},
 	}
 	cmd.Flags().StringVar(&opts.Username, "ssh-username", "", "SSH username (required)")
 	cmd.Flags().BoolVar(&opts.PasswordStdin, "ssh-password-stdin", false, "read the SSH and sudo password from stdin")
+	cmd.Flags().BoolVar(&opts.ExistingSSHAuth, "ssh-existing-auth", false, "use existing OpenSSH config, keys, or agent instead of a password")
 	cmd.Flags().StringVar(&opts.Playbook, "playbook", opts.Playbook, "host enrollment Ansible playbook")
 	cmd.Flags().StringVar(&opts.AgentBinary, "agent-binary", opts.AgentBinary, "Linux forge-host-agent binary")
 	cmd.Flags().StringVar(&opts.HelperBinary, "helper-binary", opts.HelperBinary, "Linux forge-host-helper binary")
+	cmd.Flags().StringVar(&opts.RuntimeBundle, "runtime-bundle", opts.RuntimeBundle, "checksum-pinned Linux container runtime bundle")
 	cmd.Flags().StringVar(&opts.AnsibleCommand, "ansible-command", opts.AnsibleCommand, "ansible-playbook executable")
+	cmd.Flags().BoolVar(&opts.AllowTakeover, "allow-runtime-takeover", false, "disable an empty Docker runtime and replace its containerd state")
+	cmd.Flags().BoolVar(&opts.RegenerateID, "regenerate-machine-id", false, "regenerate a cloned host machine ID once during enrollment")
+	cmd.MarkFlagsMutuallyExclusive("ssh-password-stdin", "ssh-existing-auth")
 	_ = cmd.MarkFlagRequired("ssh-username")
 	return cmd
 }
@@ -91,17 +107,21 @@ func initializeNode(ctx context.Context, cfg *clientConfig, name string, opts no
 	if strings.TrimSpace(opts.Username) == "" {
 		return fmt.Errorf("SSH username is required")
 	}
-	if password == "" {
+	if password == "" && !opts.ExistingSSHAuth {
 		return fmt.Errorf("SSH password is required")
 	}
 	for label, path := range map[string]string{
-		"playbook":      opts.Playbook,
-		"agent binary":  opts.AgentBinary,
-		"helper binary": opts.HelperBinary,
+		"playbook":       opts.Playbook,
+		"agent binary":   opts.AgentBinary,
+		"helper binary":  opts.HelperBinary,
+		"runtime bundle": opts.RuntimeBundle,
 	} {
 		if err := requireRegularFile(path); err != nil {
 			return fmt.Errorf("%s: %w", label, err)
 		}
+	}
+	if err := verifyRuntimeBundle(opts.RuntimeBundle); err != nil {
+		return err
 	}
 
 	var node struct {
@@ -160,15 +180,24 @@ func initializeNode(ctx context.Context, cfg *clientConfig, name string, opts no
 	if err != nil {
 		return fmt.Errorf("resolve helper binary path: %w", err)
 	}
+	runtimeBundle, err := filepath.Abs(opts.RuntimeBundle)
+	if err != nil {
+		return fmt.Errorf("resolve runtime bundle path: %w", err)
+	}
 	vars := map[string]any{
 		"ansible_user":                         opts.Username,
-		"ansible_password":                     password,
-		"ansible_become_password":              password,
 		"ansible_ssh_common_args":              "-o StrictHostKeyChecking=accept-new",
 		"forge_enrollment_bundle_path":         bundlePath,
 		"forge_agent_binary":                   agentBinary,
 		"forge_host_helper_binary":             helperBinary,
+		"forge_runtime_bundle":                 runtimeBundle,
 		"forge_remove_local_enrollment_bundle": false,
+		"forge_allow_runtime_takeover":         opts.AllowTakeover,
+		"forge_regenerate_machine_id":          opts.RegenerateID,
+	}
+	if !opts.ExistingSSHAuth {
+		vars["ansible_password"] = password
+		vars["ansible_become_password"] = password
 	}
 	varsData, err := json.Marshal(vars)
 	if err != nil {
@@ -184,6 +213,30 @@ func initializeNode(ctx context.Context, cfg *clientConfig, name string, opts no
 		return fmt.Errorf("initialize node %s over SSH: %w", name, err)
 	}
 	fmt.Fprintf(os.Stderr, "initialized GPU node %s at %s\n", name, node.Spec.Address)
+	return nil
+}
+
+func verifyRuntimeBundle(path string) error {
+	expectedRaw, err := os.ReadFile(path + ".sha256")
+	if err != nil {
+		return fmt.Errorf("runtime bundle checksum: %w", err)
+	}
+	fields := strings.Fields(string(expectedRaw))
+	if len(fields) == 0 || len(fields[0]) != sha256.Size*2 {
+		return fmt.Errorf("runtime bundle checksum is invalid")
+	}
+	file, err := os.Open(path)
+	if err != nil {
+		return fmt.Errorf("open runtime bundle: %w", err)
+	}
+	defer file.Close()
+	hash := sha256.New()
+	if _, err := io.Copy(hash, file); err != nil {
+		return fmt.Errorf("hash runtime bundle: %w", err)
+	}
+	if !strings.EqualFold(fmt.Sprintf("%x", hash.Sum(nil)), fields[0]) {
+		return fmt.Errorf("runtime bundle checksum does not match %s.sha256", path)
+	}
 	return nil
 }
 

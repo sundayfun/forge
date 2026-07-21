@@ -213,6 +213,8 @@ spec:
               lastHeartbeatTime:
                 format: date-time
                 type: string
+              machineID:
+                type: string
               memory:
                 type: string
               nvidiaGPU:
@@ -252,6 +254,23 @@ spec:
                 - Cleaning
                 - Quarantined
                 type: string
+              runtime:
+                properties:
+                  architecture:
+                    type: string
+                  cgroupMode:
+                    type: string
+                  cniPluginsVersion:
+                    type: string
+                  containerdVersion:
+                    type: string
+                  criToolsVersion:
+                    type: string
+                  nvidiaContainerToolkitVersion:
+                    type: string
+                  runcVersion:
+                    type: string
+                type: object
             type: object
         type: object
     served: true

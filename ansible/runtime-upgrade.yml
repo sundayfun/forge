@@ -1,0 +1,55 @@
+---
+- name: Upgrade the Forge bare-metal container runtime
+  hosts: all
+  become: true
+  gather_facts: false
+  vars:
+    forge_enable_host_agent: false
+  pre_tasks:
+    - name: Validate required local runtime inputs
+      ansible.builtin.assert:
+        that:
+          - forge_host_helper_binary is defined
+          - forge_runtime_bundle is defined
+        fail_msg: Set forge_host_helper_binary and forge_runtime_bundle.
+
+    - name: Detect the host cgroup mode before Python-based Ansible modules
+      ansible.builtin.raw: >-
+        if test -f /sys/fs/cgroup/cgroup.controllers;
+        then echo cgroup-v2;
+        else echo cgroup-v1-compatibility;
+        fi
+      changed_when: false
+
+    - name: Detect a usable target Python version
+      ansible.builtin.raw: >-
+        python3 -c 'import sys; print("%d.%d" % sys.version_info[:2]); raise SystemExit(0 if sys.version_info >= (3, 6) else 1)' ||
+        { echo 'Forge runtime upgrade requires Python 3.6 or newer on the target host.' >&2; exit 43; }
+      changed_when: false
+      register: forge_target_python
+
+    - name: Require a controller compatible with legacy target Python
+      ansible.builtin.assert:
+        that:
+          - >-
+            (forge_target_python.stdout | trim) not in ['3.6', '3.7'] or
+            ((ansible_version.major | int) == 2 and (ansible_version.minor | int) == 16)
+        fail_msg: Target Python is older than 3.8; invoke this playbook through hack/ansible-playbook.
+
+    - name: Gather supported host facts
+      ansible.builtin.setup:
+
+  roles:
+    - forge_host_agent
+
+  post_tasks:
+    - name: Prepare and validate the upgraded container runtime
+      ansible.builtin.command: /usr/local/libexec/forge-host-helper execute
+      args:
+        stdin: '{"id":"standalone-runtime-upgrade","type":"Prepare"}'
+      register: forge_runtime_prepare
+      changed_when: true
+
+    - name: Show the validated runtime result
+      ansible.builtin.debug:
+        var: forge_runtime_prepare.stdout

@@ -4,16 +4,147 @@
     that:
       - ansible_system == 'Linux'
       - ansible_service_mgr == 'systemd'
-    fail_msg: Forge bare-metal enrollment requires Linux with systemd.
+      - ansible_os_family in ['Debian', 'RedHat', 'Tencent']
+      - ansible_architecture in ['x86_64', 'aarch64']
+      - forge_runtime_bundle is defined
+    fail_msg: Forge bare-metal enrollment requires a Debian/RedHat/TencentOS-family systemd host, amd64/arm64, and a runtime bundle.
+
+- name: Detect the unified cgroup v2 hierarchy
+  ansible.builtin.stat:
+    path: /sys/fs/cgroup/cgroup.controllers
+  register: forge_cgroup_v2
+
+- name: Report the Kubernetes cgroup v1 compatibility path
+  ansible.builtin.debug:
+    msg: This host uses cgroup v1. Forge will set kubelet fail-cgroupv1=false for Kubernetes 1.36; plan an OS migration before a Kubernetes release removes this compatibility switch.
+  when: not forge_cgroup_v2.stat.exists
+
+- name: Detect an existing Forge runtime
+  ansible.builtin.stat:
+    path: "{{ forge_runtime_current_dir }}/manifest.json"
+  register: forge_runtime_manifest
+
+- name: Detect an active Docker daemon
+  ansible.builtin.command: systemctl is-active --quiet docker.service
+  changed_when: false
+  failed_when: false
+  register: forge_docker_active
+
+- name: Detect an active Docker activation socket
+  ansible.builtin.command: systemctl is-active --quiet docker.socket
+  changed_when: false
+  failed_when: false
+  register: forge_docker_socket_active
+
+- name: Inspect existing Docker containers before an approved takeover
+  ansible.builtin.command: docker ps --all --quiet
+  changed_when: false
+  failed_when: false
+  register: forge_docker_containers
+  when:
+    - forge_docker_active.rc == 0 or forge_docker_socket_active.rc == 0
+
+- name: Require an explicit and empty Docker takeover
+  ansible.builtin.assert:
+    that:
+      - >-
+        (forge_docker_active.rc != 0 and forge_docker_socket_active.rc != 0) or
+        ((forge_allow_runtime_takeover | bool) and
+        forge_docker_containers.rc == 0 and
+        (forge_docker_containers.stdout | trim == ''))
+    fail_msg: Docker is active or socket-activated. Remove all Docker containers and rerun with --allow-runtime-takeover to disable Docker and replace its empty containerd state.
+
+- name: Stop and disable Docker before an approved runtime takeover
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    enabled: false
+    state: stopped
+  failed_when: false
+  loop:
+    - docker.service
+    - docker.socket
+  when:
+    - forge_allow_runtime_takeover | bool
+    - forge_docker_active.rc == 0 or forge_docker_socket_active.rc == 0
+
+- name: Detect an already joined Kubernetes node
+  ansible.builtin.stat:
+    path: /etc/kubernetes/kubelet.conf
+  register: forge_kubelet_config
+
+- name: Install the runtime only before Kubernetes joins
+  ansible.builtin.assert:
+    that:
+      - not forge_kubelet_config.stat.exists
+    fail_msg: This host is already joined to Kubernetes; drain and reset it before changing the container runtime.
+
+- name: Inspect existing containerd namespaces
+  ansible.builtin.command: ctr --address /run/containerd/containerd.sock namespaces list --quiet
+  changed_when: false
+  failed_when: false
+  register: forge_containerd_namespaces
+
+- name: Detect existing containerd metadata
+  ansible.builtin.stat:
+    path: /var/lib/containerd/io.containerd.metadata.v1.bolt/meta.db
+  register: forge_containerd_metadata
+
+- name: Reject a runtime that still owns containers or images
+  ansible.builtin.assert:
+    that:
+      - not forge_containerd_metadata.stat.exists or (forge_containerd_namespaces.rc == 0 and forge_containerd_namespaces.stdout | trim == '')
+    fail_msg: Existing containerd state is in use; drain and clean the host before installing the Forge-owned runtime.
 
 - name: Validate visible NVIDIA GPU inventory
   ansible.builtin.command: nvidia-smi -L
   changed_when: false
 
-- name: Ensure sudo is available for the typed lifecycle helper
-  ansible.builtin.package:
-    name: sudo
+- name: Install Kubernetes host prerequisites on Debian-family hosts
+  ansible.builtin.apt:
+    name:
+      - ca-certificates
+      - conntrack
+      - curl
+      - ebtables
+      - ethtool
+      - iproute2
+      - ipset
+      - iptables
+      - kmod
+      - libcap2
+      - libelf1
+      - libseccomp2
+      - nftables
+      - socat
+      - sudo
+      - tar
+      - util-linux
     state: present
+    update_cache: true
+    cache_valid_time: 3600
+  when: ansible_os_family == 'Debian'
+
+- name: Install Kubernetes host prerequisites on RedHat-family hosts
+  ansible.builtin.yum:
+    name:
+      - ca-certificates
+      - conntrack-tools
+      - curl
+      - ebtables
+      - ethtool
+      - iproute
+      - ipset
+      - iptables
+      - kmod
+      - elfutils-libelf
+      - libcap
+      - libseccomp
+      - socat
+      - sudo
+      - tar
+      - util-linux
+    state: present
+  when: ansible_os_family in ['RedHat', 'Tencent']
 
 - name: Create the Forge agent group
   ansible.builtin.group:
@@ -40,6 +171,136 @@
     - {path: /var/lib/forge-agent, owner: forge-agent, group: forge-agent, mode: '0700'}
     - {path: /etc/forge, owner: root, group: forge-agent, mode: '0750'}
     - {path: /usr/local/libexec, owner: root, group: root, mode: '0755'}
+    - {path: /opt/forge/runtime/releases, owner: root, group: root, mode: '0755'}
+    - {path: "{{ forge_runtime_release_dir }}", owner: root, group: root, mode: '0755'}
+    - {path: /opt/cni, owner: root, group: root, mode: '0755'}
+
+- name: Regenerate a cloned machine identity when explicitly requested
+  ansible.builtin.shell: |
+    set -eu
+    machine_id="$(tr -d '-' < /proc/sys/kernel/random/uuid)"
+    printf '%s\n' "$machine_id" > /etc/machine-id
+    if test -e /var/lib/dbus/machine-id && ! test -L /var/lib/dbus/machine-id; then
+      printf '%s\n' "$machine_id" > /var/lib/dbus/machine-id
+    fi
+    touch /etc/forge/.machine-id-regenerated
+  args:
+    executable: /bin/bash
+    creates: /etc/forge/.machine-id-regenerated
+  when: forge_regenerate_machine_id | bool
+
+- name: Stop the existing containerd service before replacement
+  ansible.builtin.systemd_service:
+    name: containerd
+    state: stopped
+  failed_when: false
+  when: not forge_runtime_manifest.stat.exists
+
+- name: Remove inspected empty legacy containerd state
+  ansible.builtin.file:
+    path: /var/lib/containerd
+    state: absent
+  when: not forge_runtime_manifest.stat.exists
+
+- name: Install the checksum-pinned Forge runtime release
+  ansible.builtin.unarchive:
+    src: "{{ forge_runtime_bundle }}"
+    dest: "{{ forge_runtime_release_dir }}"
+    owner: root
+    group: root
+    creates: "{{ forge_runtime_release_dir }}/manifest.json"
+
+- name: Select the installed Forge runtime release
+  ansible.builtin.file:
+    src: "{{ forge_runtime_release_dir }}"
+    dest: "{{ forge_runtime_current_dir }}"
+    state: link
+    owner: root
+    group: root
+    force: true
+
+- name: Expose the versioned CNI plugins at the standard path
+  ansible.builtin.file:
+    src: "{{ forge_runtime_current_dir }}/cni"
+    dest: /opt/cni/bin
+    state: link
+    owner: root
+    group: root
+    force: true
+
+- name: Expose runtime diagnostic tools to operators
+  ansible.builtin.file:
+    src: "{{ forge_runtime_current_dir }}/bin/{{ item }}"
+    dest: "/usr/local/bin/{{ item }}"
+    state: link
+    owner: root
+    group: root
+    force: true
+  loop:
+    - containerd
+    - ctr
+    - crictl
+    - runc
+
+- name: Expose the versioned NVIDIA container toolkit binaries
+  ansible.builtin.file:
+    src: "{{ forge_runtime_current_dir }}/nvidia/usr/bin/{{ item }}"
+    dest: "/usr/local/bin/{{ item }}"
+    state: link
+    owner: root
+    group: root
+    force: true
+  loop:
+    - nvidia-cdi-hook
+    - nvidia-container-cli
+    - nvidia-container-runtime
+    - nvidia-container-runtime-hook
+    - nvidia-ctk
+
+- name: Register the versioned NVIDIA container library path
+  ansible.builtin.copy:
+    content: "{{ forge_nvidia_library_dir }}\n"
+    dest: /etc/ld.so.conf.d/forge-nvidia-container.conf
+    owner: root
+    group: root
+    mode: '0644'
+
+- name: Refresh the NVIDIA container library cache
+  ansible.builtin.command: /sbin/ldconfig
+  changed_when: false
+
+- name: Install the Forge-owned containerd systemd unit
+  ansible.builtin.template:
+    src: containerd.service.j2
+    dest: /etc/systemd/system/containerd.service
+    owner: root
+    group: root
+    mode: '0644'
+
+- name: Install the crictl endpoint configuration
+  ansible.builtin.template:
+    src: crictl.yaml.j2
+    dest: /etc/crictl.yaml
+    owner: root
+    group: root
+    mode: '0644'
+
+- name: Reload and enable the Forge-owned containerd unit
+  ansible.builtin.systemd_service:
+    name: containerd
+    enabled: true
+    state: stopped
+    daemon_reload: true
+
+- name: Validate the installed runtime component binaries
+  ansible.builtin.command: "{{ item }}"
+  changed_when: false
+  loop:
+    - "{{ forge_runtime_current_dir }}/bin/containerd --version"
+    - "{{ forge_runtime_current_dir }}/bin/runc --version"
+    - "{{ forge_runtime_current_dir }}/bin/crictl --version"
+    - /usr/local/bin/nvidia-ctk --version
+    - /usr/local/bin/nvidia-container-cli --version
 
 - name: Install the host agent
   ansible.builtin.copy:
@@ -48,6 +309,7 @@
     owner: root
     group: root
     mode: '0755'
+  when: forge_enable_host_agent | bool
 
 - name: Install the privileged operation helper
   ansible.builtin.copy:
@@ -65,6 +327,7 @@
     group: forge-agent
     mode: '0600'
   no_log: true
+  when: forge_enable_host_agent | bool
 
 - name: Permit only the typed lifecycle helper
   ansible.builtin.template:
@@ -74,6 +337,7 @@
     group: root
     mode: '0440'
     validate: visudo -cf %s
+  when: forge_enable_host_agent | bool
 
 - name: Install the host agent systemd unit
   ansible.builtin.template:
@@ -82,6 +346,7 @@
     owner: root
     group: root
     mode: '0644'
+  when: forge_enable_host_agent | bool
 
 - name: Enable and start the host agent
   ansible.builtin.systemd_service:
@@ -89,3 +354,4 @@
     enabled: true
     state: restarted
     daemon_reload: true
+  when: forge_enable_host_agent | bool

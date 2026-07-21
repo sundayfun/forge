@@ -117,12 +117,19 @@ func (r *NodePoolReconciler) ensureBootstrapTemplate(ctx context.Context, pool *
 	obj := poolObject("bootstrap.cluster.x-k8s.io", "v1beta2", "KubeadmConfigTemplate", pool, cluster)
 	k8sVersion := strings.TrimPrefix(cluster.Spec.KubernetesVersion, "v")
 	if k8sVersion == "" {
-		k8sVersion = "1.36.1"
+		k8sVersion = "1.36.2"
 	}
 	minor := strings.Join(strings.Split(k8sVersion, ".")[:2], ".")
 	commands := []any{"swapoff -a", kubernetesInstallCommand(minor), "systemctl enable kubelet"}
-	obj.Object["spec"] = map[string]any{"template": map[string]any{"spec": map[string]any{"preKubeadmCommands": commands, "joinConfiguration": map[string]any{"nodeRegistration": map[string]any{"criSocket": "unix:///run/containerd/containerd.sock", "kubeletExtraArgs": []any{map[string]any{"name": "provider-id", "value": "{{ forge_provider_id }}"}}}}}}}
+	obj.Object["spec"] = map[string]any{"template": map[string]any{"spec": map[string]any{"preKubeadmCommands": commands, "joinConfiguration": map[string]any{"nodeRegistration": map[string]any{"criSocket": "unix:///run/containerd/containerd.sock", "kubeletExtraArgs": kubeletExtraArgs()}}}}}
 	return r.createOnly(ctx, obj)
+}
+
+func kubeletExtraArgs() []any {
+	return []any{
+		map[string]any{"name": "provider-id", "value": "{{ forge_provider_id }}"},
+		map[string]any{"name": "fail-cgroupv1", "value": "false"},
+	}
 }
 
 func kubernetesInstallCommand(minor string) string {
@@ -332,7 +339,7 @@ func versionWithV(cluster *forgev1alpha1.WorkloadCluster) string {
 	if cluster.Spec.KubernetesVersion != "" {
 		return cluster.Spec.KubernetesVersion
 	}
-	return "v1.36.1"
+	return "v1.36.2"
 }
 func (r *NodePoolReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	return ctrl.NewControllerManagedBy(mgr).For(&forgev1alpha1.NodePool{}).Complete(r)

@@ -81,6 +81,7 @@ func TestEnrollmentIsOneTimeAndSyncUsesUIDBoundMTLSIdentity(t *testing.T) {
 	syncBody := agentv1.SyncRequest{AgentVersion: "test", Inventory: agentv1.Inventory{
 		CPU: forgev1alpha1.NodeCPUInventory{Architecture: "amd64", Cores: 16}, Memory: "64Gi", Disks: []forgev1alpha1.NodeDiskInventory{{Name: "sda", Capacity: "1Ti"}},
 		OS: forgev1alpha1.NodeOSInventory{Name: "Ubuntu", Version: "24.04"}, NVIDIAGPU: forgev1alpha1.NVIDIAInventory{Model: "NVIDIA A100", Count: 1, UUIDs: []string{"GPU-1"}},
+		MachineID: "machine-gpu-1", Runtime: forgev1alpha1.NodeRuntimeInventory{ContainerdVersion: "2.3.3", CgroupMode: "v2"},
 	}}
 	payload, _ = json.Marshal(syncBody)
 	request := httptest.NewRequest(http.MethodPost, "/v1/sync", bytes.NewReader(payload))
@@ -96,6 +97,51 @@ func TestEnrollmentIsOneTimeAndSyncUsesUIDBoundMTLSIdentity(t *testing.T) {
 	}
 	if updated.Status.Phase != forgev1alpha1.NodePhaseFree || updated.Status.LastHeartbeatTime == nil || updated.Status.AgentVersion != "test" {
 		t.Fatalf("sync did not publish healthy inventory: %#v", updated.Status)
+	}
+	if updated.Status.MachineID != "machine-gpu-1" || updated.Status.Runtime.ContainerdVersion != "2.3.3" {
+		t.Fatalf("sync did not publish system and runtime identity: %#v", updated.Status)
+	}
+}
+
+func TestDuplicateMachineIDIsDetected(t *testing.T) {
+	scheme := runtime.NewScheme()
+	if err := forgev1alpha1.AddToScheme(scheme); err != nil {
+		t.Fatal(err)
+	}
+	first := &forgev1alpha1.GPUNode{ObjectMeta: metav1.ObjectMeta{Name: "gpu-1"}, Status: forgev1alpha1.GPUNodeStatus{MachineID: "cloned-machine-id"}}
+	second := &forgev1alpha1.GPUNode{ObjectMeta: metav1.ObjectMeta{Name: "gpu-2"}}
+	kubeClient := fake.NewClientBuilder().WithScheme(scheme).WithObjects(first, second).Build()
+	server := NewBareMetal(kubeClient, ":0", "forge-system", nil)
+	duplicate, err := server.hasDuplicateMachineID(t.Context(), second.Name, "cloned-machine-id")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !duplicate {
+		t.Fatal("expected cloned machine ID to be detected")
+	}
+	duplicate, err = server.hasDuplicateMachineID(t.Context(), second.Name, "unique-machine-id")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if duplicate {
+		t.Fatal("unique machine ID was rejected")
+	}
+}
+
+func TestValidInventoryAcceptsNonUbuntuLinux(t *testing.T) {
+	inventory := agentv1.Inventory{
+		CPU:       forgev1alpha1.NodeCPUInventory{Architecture: "amd64", Cores: 180},
+		Memory:    "1997395748Ki",
+		Disks:     []forgev1alpha1.NodeDiskInventory{{Name: "nvme0n1", Capacity: "3840755982336"}},
+		OS:        forgev1alpha1.NodeOSInventory{Name: "TencentOS Server", Version: "2.4"},
+		NVIDIAGPU: forgev1alpha1.NVIDIAInventory{Model: "NVIDIA H20-3e", Count: 8, UUIDs: []string{"GPU-1", "GPU-2", "GPU-3", "GPU-4", "GPU-5", "GPU-6", "GPU-7", "GPU-8"}},
+	}
+	if !validInventory(inventory) {
+		t.Fatal("expected complete TencentOS inventory to be valid")
+	}
+	inventory.OS.Name = ""
+	if validInventory(inventory) {
+		t.Fatal("expected inventory without an operating system name to be invalid")
 	}
 }
 
