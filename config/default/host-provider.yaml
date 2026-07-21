@@ -53,7 +53,7 @@ spec:
       serviceAccountName: forge-host-provider
       containers:
       - name: provider
-        image: forge:dev
+        image: forge-host-provider:dev
         imagePullPolicy: IfNotPresent
         command: ["/forge-host-provider"]
         args:

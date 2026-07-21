@@ -20,7 +20,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      FORGE_IMAGE: forge:ci
+      FORGE_CONTROLLER_IMAGE: forge-controller:ci
+      FORGE_APISERVER_IMAGE: forge-apiserver:ci
+      FORGE_CAPI_PROVIDER_IMAGE: forge-capi-provider:ci
+      FORGE_HOST_PROVIDER_IMAGE: forge-host-provider:ci
+      FORGE_RUNTIME_SIM_IMAGE: forge-runtime-sim:ci
       FORGE_WORKLOAD_CLUSTER_BACKEND: local
       KEEP_KIND: "1"
       KIND_CLUSTER_NAME: forge-ci
@@ -42,14 +46,19 @@ jobs:
       - name: Check Docker
         run: docker info
 
-      - name: Build integration image
-        run: docker build --tag "${FORGE_IMAGE}" .
+      - name: Build integration images
+        run: |
+          docker build --file controller/Dockerfile --tag "${FORGE_CONTROLLER_IMAGE}" .
+          docker build --file apiserver/Dockerfile --tag "${FORGE_APISERVER_IMAGE}" .
+          docker build --file capi-provider/Dockerfile --tag "${FORGE_CAPI_PROVIDER_IMAGE}" .
+          docker build --file host-provider/Dockerfile --tag "${FORGE_HOST_PROVIDER_IMAGE}" .
+          docker build --file test/runtime-sim/Dockerfile --tag "${FORGE_RUNTIME_SIM_IMAGE}" .
 
       - name: Run control-plane smoke test
-        run: bash scripts/test-kind.sh
+        run: bash test/kind/suite.sh
 
       - name: Run bare-metal lifecycle test
-        run: bash scripts/test-baremetal-sim.sh
+        run: bash test/baremetal/suite.sh
 
       - name: Collect kind logs
         if: failure()
@@ -73,5 +82,5 @@ jobs:
         shell: bash
         run: |
           if command -v kind >/dev/null; then
-            bash scripts/kind-down.sh
+            bash test/kind/down.sh
           fi

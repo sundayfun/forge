@@ -26,7 +26,8 @@ know that the host implementation is Lima.
 
 ## Repository layout
 
-Every component is a root-level Go module; there is no `components/` directory.
+Every production component is a root-level Go module; there is no `components/`
+directory. The integration-only runtime simulator is under `test/`.
 
 | Folder | Responsibility |
 | --- | --- |
@@ -37,9 +38,11 @@ Every component is a root-level Go module; there is no `components/` directory.
 | `capi-provider` | Generic Forge Cluster API infrastructure provider |
 | `host-provider` | Host-side provider and endpoint relay; Lima is its first driver |
 | `host-agent` | Outbound heartbeat agent installed in provisioned hosts |
-| `runtime-sim` | Lightweight training, artifact, KServe, and llm-d simulators |
+| `test/runtime-sim` | Lightweight training, artifact, KServe, and llm-d simulators used by integration suites |
 
 The modules share `go.work` but keep separate `go.mod` files.
+See [the repository layout](repository-layout.md) for the complete source and
+test directory structure.
 
 ## Object graph
 

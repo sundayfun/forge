@@ -16,7 +16,7 @@ spec:
       serviceAccountName: forge-apiserver
       containers:
       - name: apiserver
-        image: forge:dev
+        image: forge-apiserver:dev
         imagePullPolicy: IfNotPresent
         command: ["/forge-apiserver"]
         env:

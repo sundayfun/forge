@@ -40,8 +40,8 @@ The script pins the CAPI-side dependencies. Kamaji defaults to its official
 version when required.
 
 Start the workstation processes. This builds a Linux host agent, exports the
-`forge:dev` image for Lima, and opens a Zellij session with the host provider,
-Chi API forward, artifact forward, and logs:
+`forge-runtime-sim:dev` image for Lima, and opens a Zellij session with the host
+provider, Chi API forward, artifact forward, and logs:
 
 ```bash
 just local
@@ -107,13 +107,13 @@ Both commands require a WorkloadCluster reference:
 ```bash
 go run ./cli/cmd/forge train submit acme demo \
   --cluster training --nodes 1 --gpus-per-node 1 \
-  --image forge:dev --output artifact://demo
+  --image forge-runtime-sim:dev --output artifact://demo
 
 go run ./cli/cmd/forge cluster create acme inference --purpose inference
 go run ./cli/cmd/forge nodepool create acme inference serving \
   --replicas 1 --gpus 1 --simulated-gpu
 go run ./cli/cmd/forge profile create llm --engine LLMD \
-  --runtime llm-d --image forge:dev --local-simulation
+  --runtime llm-d --image forge-runtime-sim:dev --local-simulation
 go run ./cli/cmd/forge model deploy acme chat \
   --cluster inference --profile llm --model hf://forge/demo
 ```

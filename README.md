@@ -15,7 +15,13 @@ live directly at the root:
 - `capi-provider`: generic Cluster API infrastructure provider
 - `host-provider`: host-side provider and Lima driver
 - `host-agent`: outbound provisioned-host heartbeat agent
-- `runtime-sim`: local training, artifact, predictive, and LLM simulators
+
+Repository-wide integration suites, kind configuration, API fixtures, and the
+local training and inference simulator live under `test/`. Go unit tests remain
+beside the packages they exercise.
+
+Each executable component has its own Dockerfile and image. Run `just images`
+to build all component images, or use an `image-<component>` recipe to build one.
 
 Run unit tests with `just test`, regenerate API code and CRDs with
 `just generate`, run the fast kind suite with `just test-kind`, exercise the
@@ -23,8 +29,8 @@ bare-metal enrollment and lifecycle simulator with `just test-baremetal-sim`,
 or create a real Kamaji/Lima WorkloadCluster with `just kind-up`,
 `just kind-install`, `just local`, and `just workload-smoke`.
 
-See [the design](docs/design.md), [the execution plan](docs/execution-plan.md),
-the [bare-metal implementation plan](docs/bare-metal-implementation-plan.md),
-and [local development instructions](docs/local-development.md). Contributors
-should also review the repository-specific [guidelines](AGENTS.md) before making
-changes.
+See [the repository layout](docs/repository-layout.md),
+[the design](docs/design.md), [the execution plan](docs/execution-plan.md), the
+[bare-metal implementation plan](docs/bare-metal-implementation-plan.md), and
+[local development instructions](docs/local-development.md). Contributors should
+also review the repository-specific [guidelines](AGENTS.md) before making changes.

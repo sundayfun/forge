@@ -17,7 +17,7 @@ spec:
         fsGroup: 65532
       containers:
       - name: store
-        image: forge:dev
+        image: forge-runtime-sim:dev
         imagePullPolicy: IfNotPresent
         command: ["/forge-runtime-sim"]
         args: ["artifact-server", "--root", "/data", "--port", "8080"]

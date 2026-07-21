@@ -2,18 +2,19 @@
 
 ## Project Structure & Module Organization
 
-Forge is a Go workspace composed of independently versioned modules. Kubernetes API types live in `api/`; reconcilers are in `controller/`; REST and CLI entry points are in `apiserver/` and `cli/`. Infrastructure and node lifecycle code is split among `capi-provider/`, `host-provider/`, and `host-agent/`. `runtime-sim/` provides local training and inference simulators.
+Forge is a Go workspace composed of independently versioned modules. Kubernetes API types live in `api/`; reconcilers are in `controller/`; REST and CLI entry points are in `apiserver/` and `cli/`. Infrastructure and node lifecycle code is split among `capi-provider/`, `host-provider/`, and `host-agent/`. `test/runtime-sim/` provides local training and inference simulators.
 
-Each executable starts under `<module>/cmd/`, with implementation code under `<module>/internal/`. Unit tests sit beside source files as `*_test.go`. Kubernetes manifests and generated CRDs are under `config/`; local development assets are in `local/`, scripts in `scripts/`, and design notes in `docs/`.
+Each executable starts under `<module>/cmd/`, with implementation code under `<module>/internal/`. Unit tests sit beside source files as `*_test.go`. Kubernetes manifests and generated CRDs are under `config/`; repository-wide test suites, fixtures, and kind configuration are in `test/`; local development assets are in `local/`; and design notes are in `docs/`.
 
 ## Build, Test, and Development Commands
 
 - `just fmt`: run `gofmt` and tidy every module's dependencies.
 - `just test`: run `go test ./...` independently in all workspace modules.
 - `just build`: compile all binaries into `bin/`.
+- `just images`: build the independently packaged component images.
 - `just generate`: regenerate deep-copy code and CRDs with `controller-gen`.
 - `just verify-generated`: fail if committed generated artifacts are stale.
-- `just test-kind`: build the image and run the disposable kind smoke suite. This requires Docker, kind, kubectl, and Helm.
+- `just test-kind`: build the control-plane images and run the disposable kind smoke suite. This requires Docker, kind, kubectl, and Helm.
 
 Use `just kind-up`, `just kind-install-local`, and `just kind-smoke` when retaining a local underlay for investigation. See `docs/local-development.md` for the full Lima/Kamaji workflow.
 
