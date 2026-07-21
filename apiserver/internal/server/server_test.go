@@ -2,16 +2,22 @@ package server
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
+	agentv1 "github.com/sunday/forge/api/agent/v1alpha1"
 	forgev1alpha1 "github.com/sunday/forge/api/v1alpha1"
+	infrav1 "github.com/sunday/forge/capi-provider/api/v1alpha1"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 )
 
@@ -91,6 +97,99 @@ func TestClusterNodePoolAndKubeconfigRoutes(t *testing.T) {
 	}
 }
 
+func TestNodeEnrollmentStoresOnlyTokenHashAndRotates(t *testing.T) {
+	scheme := runtime.NewScheme()
+	if err := clientgoscheme.AddToScheme(scheme); err != nil {
+		t.Fatal(err)
+	}
+	if err := forgev1alpha1.AddToScheme(scheme); err != nil {
+		t.Fatal(err)
+	}
+	node := &forgev1alpha1.GPUNode{ObjectMeta: metav1.ObjectMeta{Name: "gpu-1", UID: "node-uid"}, Spec: forgev1alpha1.GPUNodeSpec{Address: "192.0.2.10"}}
+	pki := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: agentv1.PKISecretName, Namespace: "forge-system"}, Data: map[string][]byte{agentv1.SecretKeyCACert: []byte("test-ca")}}
+	kubeClient := fake.NewClientBuilder().WithScheme(scheme).WithObjects(node, pki).Build()
+	srv := New(kubeClient, Config{AuthMode: "disabled", AgentPublicEndpoint: "https://agent.example:8443"})
+
+	create := func() agentv1.EnrollmentBundle {
+		response := httptest.NewRecorder()
+		srv.Handler().ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/v1/gpu-nodes/gpu-1/enrollments", nil))
+		if response.Code != http.StatusCreated {
+			t.Fatalf("enrollment status = %d: %s", response.Code, response.Body.String())
+		}
+		if response.Header().Get("Cache-Control") != "no-store" {
+			t.Fatalf("enrollment response is cacheable")
+		}
+		var bundle agentv1.EnrollmentBundle
+		if err := json.Unmarshal(response.Body.Bytes(), &bundle); err != nil {
+			t.Fatal(err)
+		}
+		return bundle
+	}
+	first := create()
+	second := create()
+	if first.BootstrapToken == second.BootstrapToken || second.NodeUID != string(node.UID) || second.Address != node.Spec.Address {
+		t.Fatalf("unexpected enrollment rotation: %#v %#v", first, second)
+	}
+	secret := &corev1.Secret{}
+	if err := kubeClient.Get(t.Context(), client.ObjectKey{Namespace: "forge-system", Name: agentv1.EnrollmentSecretName(string(node.UID))}, secret); err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Contains(bytes.Join(mapsValues(secret.Data), nil), []byte(second.BootstrapToken)) {
+		t.Fatal("raw enrollment token was persisted")
+	}
+	hash := sha256.Sum256([]byte(second.BootstrapToken))
+	if string(secret.Data[agentv1.SecretKeyTokenHash]) != hex.EncodeToString(hash[:]) {
+		t.Fatal("stored enrollment token hash does not match")
+	}
+	if expires, err := time.Parse(time.RFC3339Nano, string(secret.Data[agentv1.SecretKeyExpiresAt])); err != nil || time.Until(expires) > 31*time.Minute {
+		t.Fatalf("unexpected enrollment expiry %v: %v", expires, err)
+	}
+}
+
+func TestForceDetachRequiresAcknowledgementAndMarksProvision(t *testing.T) {
+	scheme := runtime.NewScheme()
+	if err := clientgoscheme.AddToScheme(scheme); err != nil {
+		t.Fatal(err)
+	}
+	if err := forgev1alpha1.AddToScheme(scheme); err != nil {
+		t.Fatal(err)
+	}
+	if err := infrav1.AddToScheme(scheme); err != nil {
+		t.Fatal(err)
+	}
+	now := metav1.Now()
+	provision := &infrav1.HostProvision{ObjectMeta: metav1.ObjectMeta{Name: "machine-1", Namespace: "forge-acme", UID: "provision-uid", Finalizers: []string{"test"}, DeletionTimestamp: &now}}
+	node := &forgev1alpha1.GPUNode{ObjectMeta: metav1.ObjectMeta{Name: "gpu-1"}, Status: forgev1alpha1.GPUNodeStatus{Assignment: &forgev1alpha1.NodeAssignment{Namespace: provision.Namespace, HostProvisionRef: provision.Name, HostProvisionUID: string(provision.UID)}}}
+	kubeClient := fake.NewClientBuilder().WithScheme(scheme).WithObjects(node, provision).Build()
+	srv := New(kubeClient, Config{AuthMode: "disabled"})
+
+	response := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/v1/gpu-nodes/gpu-1/force-detach", bytes.NewReader([]byte(`{"acknowledgeUnsafeReuse":false}`))))
+	if response.Code != http.StatusBadRequest {
+		t.Fatalf("unacknowledged force detach status = %d", response.Code)
+	}
+	response = httptest.NewRecorder()
+	srv.Handler().ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/v1/gpu-nodes/gpu-1/force-detach", bytes.NewReader([]byte(`{"acknowledgeUnsafeReuse":true}`))))
+	if response.Code != http.StatusAccepted {
+		t.Fatalf("force detach status = %d: %s", response.Code, response.Body.String())
+	}
+	updated := &infrav1.HostProvision{}
+	if err := kubeClient.Get(t.Context(), client.ObjectKeyFromObject(provision), updated); err != nil {
+		t.Fatal(err)
+	}
+	if updated.Annotations[agentv1.ForceDetachAnnotation] != "true" {
+		t.Fatal("force detach annotation was not recorded")
+	}
+}
+
+func mapsValues(values map[string][]byte) [][]byte {
+	result := make([][]byte, 0, len(values))
+	for _, value := range values {
+		result = append(result, value)
+	}
+	return result
+}
+
 func newTestServer(t *testing.T, cfg Config) *Server {
 	t.Helper()
 	scheme := runtime.NewScheme()
@@ -98,6 +197,9 @@ func newTestServer(t *testing.T, cfg Config) *Server {
 		t.Fatal(err)
 	}
 	if err := forgev1alpha1.AddToScheme(scheme); err != nil {
+		t.Fatal(err)
+	}
+	if err := infrav1.AddToScheme(scheme); err != nil {
 		t.Fatal(err)
 	}
 	return New(fake.NewClientBuilder().WithScheme(scheme).Build(), cfg)

@@ -1,0 +1,93 @@
+---
+- name: Require the supported Ubuntu baseline
+  ansible.builtin.assert:
+    that:
+      - ansible_distribution == 'Ubuntu'
+      - ansible_distribution_version is version('24.04', '>=')
+      - ansible_distribution_version is version('24.10', '<')
+    fail_msg: Forge bare-metal enrollment supports Ubuntu 24.04 only.
+
+- name: Validate visible NVIDIA GPU inventory
+  ansible.builtin.command: nvidia-smi -L
+  changed_when: false
+
+- name: Ensure sudo is available for the typed lifecycle helper
+  ansible.builtin.apt:
+    name: sudo
+    state: present
+    update_cache: true
+
+- name: Create the Forge agent group
+  ansible.builtin.group:
+    name: forge-agent
+    system: true
+
+- name: Create the Forge agent account
+  ansible.builtin.user:
+    name: forge-agent
+    group: forge-agent
+    system: true
+    shell: /usr/sbin/nologin
+    home: /var/lib/forge-agent
+    create_home: false
+
+- name: Create agent directories
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: "{{ item.owner }}"
+    group: "{{ item.group }}"
+    mode: "{{ item.mode }}"
+  loop:
+    - {path: /var/lib/forge-agent, owner: forge-agent, group: forge-agent, mode: '0700'}
+    - {path: /etc/forge, owner: root, group: forge-agent, mode: '0750'}
+    - {path: /usr/local/libexec, owner: root, group: root, mode: '0755'}
+
+- name: Install the host agent
+  ansible.builtin.copy:
+    src: "{{ forge_agent_binary }}"
+    dest: /usr/local/bin/forge-host-agent
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Install the privileged operation helper
+  ansible.builtin.copy:
+    src: "{{ forge_host_helper_binary }}"
+    dest: /usr/local/libexec/forge-host-helper
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Install the one-time enrollment bundle
+  ansible.builtin.copy:
+    content: "{{ forge_enrollment | to_nice_json }}"
+    dest: /etc/forge/enrollment.json
+    owner: forge-agent
+    group: forge-agent
+    mode: '0600'
+  no_log: true
+
+- name: Permit only the typed lifecycle helper
+  ansible.builtin.template:
+    src: forge-host-agent.sudoers.j2
+    dest: /etc/sudoers.d/forge-host-agent
+    owner: root
+    group: root
+    mode: '0440'
+    validate: /usr/sbin/visudo -cf %s
+
+- name: Install the host agent systemd unit
+  ansible.builtin.template:
+    src: forge-host-agent.service.j2
+    dest: /etc/systemd/system/forge-host-agent.service
+    owner: root
+    group: root
+    mode: '0644'
+
+- name: Enable and start the host agent
+  ansible.builtin.systemd_service:
+    name: forge-host-agent
+    enabled: true
+    state: restarted
+    daemon_reload: true

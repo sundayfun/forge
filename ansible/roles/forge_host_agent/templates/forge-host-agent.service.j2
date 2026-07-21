@@ -1,0 +1,21 @@
+[Unit]
+Description=Forge bare-metal host agent
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=forge-agent
+Group=forge-agent
+Environment=FORGE_AGENT_STATE_DIR=/var/lib/forge-agent
+Environment=FORGE_ENROLLMENT_BUNDLE=/etc/forge/enrollment.json
+Environment=FORGE_HOST_HELPER=/usr/local/libexec/forge-host-helper
+ExecStart=/usr/local/bin/forge-host-agent
+Restart=always
+RestartSec=5s
+PrivateTmp=true
+ProtectHome=true
+RestrictSUIDSGID=true
+
+[Install]
+WantedBy=multi-user.target

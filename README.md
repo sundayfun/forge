@@ -18,9 +18,10 @@ live directly at the root:
 - `runtime-sim`: local training, artifact, predictive, and LLM simulators
 
 Run unit tests with `just test`, regenerate API code and CRDs with
-`just generate`, run the fast kind suite with `just test-kind`, or create a real
-Kamaji/Lima WorkloadCluster with `just kind-up`, `just kind-install`,
-`just local`, and `just workload-smoke`.
+`just generate`, run the fast kind suite with `just test-kind`, exercise the
+bare-metal enrollment and lifecycle simulator with `just test-baremetal-sim`,
+or create a real Kamaji/Lima WorkloadCluster with `just kind-up`,
+`just kind-install`, `just local`, and `just workload-smoke`.
 
 See [the design](docs/design.md), [the execution plan](docs/execution-plan.md),
 the [bare-metal implementation plan](docs/bare-metal-implementation-plan.md),

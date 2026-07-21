@@ -13,15 +13,22 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/sunday/forge/host-agent/internal/agent"
 )
 
 func main() {
 	endpoint := strings.TrimSuffix(os.Getenv("FORGE_AGENT_ENDPOINT"), "/")
 	token := os.Getenv("FORGE_AGENT_TOKEN")
 	provision := os.Getenv("FORGE_HOST_PROVISION")
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
 	if endpoint == "" || token == "" || provision == "" {
-		fmt.Fprintln(os.Stderr, "FORGE_AGENT_ENDPOINT, FORGE_AGENT_TOKEN, and FORGE_HOST_PROVISION are required")
-		os.Exit(2)
+		if err := agent.New(agent.ConfigFromEnv()).Run(ctx); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
 	}
 	pool, err := x509.SystemCertPool()
 	if err != nil || pool == nil {
@@ -35,8 +42,6 @@ func main() {
 		}
 	}
 	client := &http.Client{Timeout: 10 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}}}
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
-	defer stop()
 	ticker := time.NewTicker(10 * time.Second)
 	defer ticker.Stop()
 	for {

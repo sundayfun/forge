@@ -243,6 +243,9 @@ spec:
                 type: string
               operationID:
                 type: string
+              operationStartedAt:
+                format: date-time
+                type: string
               operationState:
                 enum:
                 - Pending
@@ -255,6 +258,9 @@ spec:
                 - Prepare
                 - Join
                 - Cleanup
+                type: string
+              operationUpdatedAt:
+                format: date-time
                 type: string
               phase:
                 enum:

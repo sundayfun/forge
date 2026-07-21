@@ -51,8 +51,80 @@ func nodeCommand(cfg *clientConfig) *cobra.Command {
 	register.Flags().BoolVar(&enabled, "enabled", true, "make the node eligible for assignment")
 	register.Flags().StringToStringVar(&placementLabels, "label", nil, "placement label in key=value form (repeatable)")
 	_ = register.MarkFlagRequired("address")
-	cmd.AddCommand(register, getCommand(cfg, "list", "/v1/gpu-nodes"), getNamedCommand(cfg, "get NAME", "/v1/gpu-nodes/%s"))
+	enrollment := &cobra.Command{Use: "enrollment", Short: "Manage one-time host enrollment bundles"}
+	var enrollmentOutput string
+	var overwrite bool
+	createEnrollment := &cobra.Command{Use: "create NAME", Args: cobra.ExactArgs(1), RunE: func(_ *cobra.Command, args []string) error {
+		if enrollmentOutput == "" || enrollmentOutput == "-" {
+			return fmt.Errorf("--output must be a file path")
+		}
+		return cfg.downloadSecret(http.MethodPost, fmt.Sprintf("/v1/gpu-nodes/%s/enrollments", args[0]), enrollmentOutput, overwrite)
+	}}
+	createEnrollment.Flags().StringVarP(&enrollmentOutput, "output", "o", "", "enrollment bundle output path (required)")
+	createEnrollment.Flags().BoolVar(&overwrite, "force", false, "overwrite an existing output file")
+	_ = createEnrollment.MarkFlagRequired("output")
+	enrollment.AddCommand(createEnrollment)
+	var acknowledge bool
+	forceDetach := &cobra.Command{Use: "force-detach NAME", Args: cobra.ExactArgs(1), RunE: func(_ *cobra.Command, args []string) error {
+		if !acknowledge {
+			return fmt.Errorf("--acknowledge-unsafe-reuse is required")
+		}
+		return cfg.request(http.MethodPost, fmt.Sprintf("/v1/gpu-nodes/%s/force-detach", args[0]), map[string]bool{"acknowledgeUnsafeReuse": true})
+	}}
+	forceDetach.Flags().BoolVar(&acknowledge, "acknowledge-unsafe-reuse", false, "acknowledge that the node will remain quarantined")
+	cmd.AddCommand(register, enrollment, forceDetach, getCommand(cfg, "list", "/v1/gpu-nodes"), getNamedCommand(cfg, "get NAME", "/v1/gpu-nodes/%s"))
 	return cmd
+}
+
+func (cfg *clientConfig) downloadSecret(method, path, output string, overwrite bool) error {
+	request, err := http.NewRequest(method, strings.TrimSuffix(cfg.API, "/")+path, nil)
+	if err != nil {
+		return err
+	}
+	request.Header.Set("Accept", "application/json")
+	if cfg.Token != "" {
+		request.Header.Set("Authorization", "Bearer "+cfg.Token)
+	}
+	response, err := cfg.client.Do(request)
+	if err != nil {
+		return err
+	}
+	defer response.Body.Close()
+	payload, err := io.ReadAll(response.Body)
+	if err != nil {
+		return err
+	}
+	if response.StatusCode < 200 || response.StatusCode >= 300 {
+		return fmt.Errorf("Forge API returned %s: %s", response.Status, strings.TrimSpace(string(payload)))
+	}
+	if info, statErr := os.Lstat(output); statErr == nil && overwrite && (!info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0) {
+		return fmt.Errorf("refusing to overwrite non-regular output file %s", output)
+	} else if statErr != nil && !os.IsNotExist(statErr) {
+		return statErr
+	}
+	flags := os.O_WRONLY | os.O_CREATE
+	if overwrite {
+		flags |= os.O_TRUNC
+	} else {
+		flags |= os.O_EXCL
+	}
+	file, err := os.OpenFile(output, flags, 0o600)
+	if err != nil {
+		return err
+	}
+	if err := file.Chmod(0o600); err != nil {
+		_ = file.Close()
+		return err
+	}
+	if _, err := file.Write(payload); err != nil {
+		_ = file.Close()
+		return err
+	}
+	if err := file.Close(); err != nil {
+		return err
+	}
+	fmt.Fprintf(os.Stderr, "wrote enrollment bundle to %s\n", output)
+	return nil
 }
 
 func profileCommand(cfg *clientConfig) *cobra.Command {

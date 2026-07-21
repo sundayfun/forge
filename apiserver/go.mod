@@ -5,6 +5,7 @@ go 1.26.5
 require (
 	github.com/go-chi/chi/v5 v5.2.5
 	github.com/sunday/forge/api v0.0.0
+	github.com/sunday/forge/capi-provider v0.0.0
 	k8s.io/api v0.36.1
 	k8s.io/apimachinery v0.36.1
 	k8s.io/client-go v0.36.1
@@ -63,3 +64,5 @@ require (
 )
 
 replace github.com/sunday/forge/api => ../api
+
+replace github.com/sunday/forge/capi-provider => ../capi-provider

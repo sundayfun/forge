@@ -1,0 +1,35 @@
+---
+- name: Enroll a Forge bare-metal GPU host
+  hosts: all
+  become: true
+  gather_facts: true
+  vars:
+    forge_enrollment: "{{ lookup('file', forge_enrollment_bundle_path) | from_json }}"
+  pre_tasks:
+    - name: Validate required local inputs
+      ansible.builtin.assert:
+        that:
+          - forge_enrollment_bundle_path is defined
+          - forge_agent_binary is defined
+          - forge_host_helper_binary is defined
+          - forge_enrollment.kind == 'HostEnrollment'
+          - forge_enrollment.nodeName | length > 0
+          - forge_enrollment.bootstrapToken | length > 0
+        fail_msg: Set forge_enrollment_bundle_path, forge_agent_binary, and forge_host_helper_binary.
+      no_log: true
+  roles:
+    - forge_host_agent
+  post_tasks:
+    - name: Wait for the agent to persist its mTLS identity
+      ansible.builtin.wait_for:
+        path: /var/lib/forge-agent/identity.json
+        timeout: 120
+
+    - name: Remove the consumed local enrollment bundle
+      ansible.builtin.file:
+        path: "{{ forge_enrollment_bundle_path }}"
+        state: absent
+      delegate_to: localhost
+      become: false
+      when: forge_remove_local_enrollment_bundle | default(true) | bool
+      no_log: true

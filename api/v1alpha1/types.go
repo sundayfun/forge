@@ -149,6 +149,7 @@ type NodeAssignment struct {
 	ClusterName      string         `json:"clusterName"`
 	NodePoolName     string         `json:"nodePoolName"`
 	HostProvisionRef string         `json:"hostProvisionRef"`
+	HostProvisionUID string         `json:"hostProvisionUID"`
 	Purpose          ClusterPurpose `json:"purpose"`
 }
 

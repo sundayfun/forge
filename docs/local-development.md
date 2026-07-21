@@ -131,6 +131,31 @@ just test-kind
 For a retained underlay-only installation use `just kind-install-local` and
 then `just kind-smoke`.
 
+The bare-metal lifecycle has its own isolated kind cluster and fake outbound
+agent. It exercises enrollment, mTLS, allocation, operation replay, cleanup,
+release, and reassignment without changing the retained underlay:
+
+```bash
+just test-baremetal-sim
+```
+
+For a real Ubuntu 24.04 NVIDIA host, register the operator address, create a
+one-time bundle, then run the enrollment playbook from the SSH control machine:
+
+```bash
+just baremetal-agent-assets
+forge node register gpu-01 --address 192.0.2.10 --label site=lab-a
+forge node enrollment create gpu-01 --output gpu-01.enrollment.json
+ansible-playbook -i '192.0.2.10,' ansible/enroll.yml \
+  -e forge_enrollment_bundle_path="$PWD/gpu-01.enrollment.json" \
+  -e forge_agent_binary="$PWD/bin/forge-host-agent-linux-amd64" \
+  -e forge_host_helper_binary="$PWD/bin/forge-host-helper-linux-amd64"
+```
+
+The bundle expires after 30 minutes and is deleted locally after successful
+enrollment. Subsequent lifecycle operations use outbound mTLS and do not use
+SSH.
+
 ## Troubleshooting
 
 ```bash

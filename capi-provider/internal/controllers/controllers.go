@@ -118,11 +118,16 @@ func (r *ForgeMachineReconciler) Reconcile(ctx context.Context, req ctrl.Request
 }
 
 func newHostProvision(machine *infrav1.ForgeMachine, owner, bootstrap, clusterName, tokenName string) *infrav1.HostProvision {
+	labels := make(map[string]string, len(machine.Labels)+1)
+	for key, value := range machine.Labels {
+		labels[key] = value
+	}
+	labels["cluster.x-k8s.io/cluster-name"] = clusterName
 	return &infrav1.HostProvision{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:      machine.Name,
 			Namespace: machine.Namespace,
-			Labels:    map[string]string{"cluster.x-k8s.io/cluster-name": clusterName},
+			Labels:    labels,
 		},
 		Spec: infrav1.HostProvisionSpec{
 			ClusterName:         clusterName,

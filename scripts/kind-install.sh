@@ -121,11 +121,13 @@ fi
 kubectl -n forge-system set env deployment/forge-controller FORGE_RUNTIME_IMAGE="${image}" FORGE_WORKLOAD_CLUSTER_BACKEND="${backend}" FORGE_ARTIFACT_BASE_URL="${artifact_base_url}"
 kubectl -n forge-system set image deployment/forge-apiserver apiserver="${image}"
 kubectl -n forge-system set image deployment/forge-capi-provider provider="${image}"
+kubectl -n forge-system set image deployment/forge-host-provider provider="${image}"
 kubectl -n forge-system set image deployment/forge-artifacts store="${image}"
-kubectl -n forge-system rollout restart deployment/forge-controller deployment/forge-apiserver deployment/forge-capi-provider deployment/forge-artifacts
+kubectl -n forge-system rollout restart deployment/forge-controller deployment/forge-apiserver deployment/forge-capi-provider deployment/forge-host-provider deployment/forge-artifacts
 
 kubectl -n forge-system rollout status deployment/forge-controller --timeout=180s
 kubectl -n forge-system rollout status deployment/forge-apiserver --timeout=180s
 kubectl -n forge-system rollout status deployment/forge-capi-provider --timeout=180s
+kubectl -n forge-system rollout status deployment/forge-host-provider --timeout=180s
 kubectl -n forge-system rollout status deployment/forge-artifacts --timeout=180s
 echo "Forge is installed in underlay cluster ${cluster_name}"

@@ -46,12 +46,24 @@
    - Ship the `lima` and `baremetal-nvidia` HostClasses and generated CRDs while
      keeping the workstation provider scoped to Lima.
 
+7. **Bare-metal enrollment and lifecycle**
+   - Add short-lived, single-use enrollment bundles, per-node mTLS identity,
+     certificate renewal, and ten-second inventory/operation sync.
+   - Add deterministic whole-host reservation, resumable prepare/join/cleanup
+     operations, drain coordination, timeout quarantine, and acknowledged
+     force detach.
+   - Deploy the bare-metal host provider behind a LoadBalancer Service, add the
+     Ubuntu enrollment role, and retain the separate workstation Lima mode.
+   - Add an isolated kind simulator that verifies enrollment, allocation,
+     cleanup, release, and reassignment through the real API and mTLS server.
+
 ## Verification gates
 
 - `just generate`: regenerate all API code and CRDs.
 - `just test`: run every module's unit tests.
 - `just build`: compile all binaries.
 - `just test-kind`: run the fast underlay-only simulation suite.
+- `just test-baremetal-sim`: run the outbound-agent bare-metal lifecycle suite.
 - `just workload-smoke`: create a real CCP and one Lima overlay node after the
   CAPI underlay and Zellij processes are running.
 
@@ -60,8 +72,8 @@
 The agreed next milestone is the
 [bare-metal GPU vertical slice](bare-metal-implementation-plan.md). Its phases,
 failure semantics, version pins, and release gates are the source of truth for
-resuming implementation. Phase 1 is complete; resume with Phase 2 enrollment,
-reservation, and host lifecycle.
+resuming implementation. Phases 1 and 2 are complete; resume with Phase 3
+routable cluster endpoints and pinned real-GPU add-ons.
 
 1. Replace host port-forward relays with durable routed or load-balanced CCP
    endpoints.

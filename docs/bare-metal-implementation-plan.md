@@ -2,9 +2,9 @@
 
 ## Status
 
-Planned on 2026-07-17. Phase 1 contracts and generated artifacts were completed
-on 2026-07-18. Resume with Phase 2 and keep the existing Lima and fast kind
-workflows working throughout.
+Planned on 2026-07-17. Phase 1 contracts and Phase 2 enrollment, reservation,
+and host lifecycle were completed on 2026-07-18. Resume with Phase 3 and keep
+the existing Lima and fast kind workflows working throughout.
 
 ## Objective and Success Criteria
 
@@ -60,6 +60,11 @@ developers must not need `kubectl` for this workflow.
   generated files.
 
 ## Phase 2: Enrollment, Reservation, and Host Lifecycle
+
+Completed on 2026-07-18, including the one-time enrollment and mTLS protocol,
+Ansible role, deterministic reservation, durable operation state, drain and
+cleanup handling, quarantine/force-detach semantics, in-cluster provider, and
+the isolated kind lifecycle simulator.
 
 - Add an Ansible role/playbook that validates Ubuntu 24.04, creates a dedicated
   service account, installs the agent and systemd unit, and consumes a mode
@@ -157,7 +162,6 @@ autoscaling, and multi-node hardware acceptance are later increments.
 
 ## Resume Point
 
-Implement Phase 2 enrollment, reservation, and host lifecycle in order, starting
-with the single-use enrollment bundle and per-node mTLS identity. Preserve the
-Phase 1 placement and operation contracts; later phases depend on their
-lifecycle invariants.
+Implement Phase 3 routable clusters and real GPU add-ons. Preserve the Phase 2
+agent identity, reservation, operation replay, cleanup, and quarantine
+invariants; the real hardware workflow depends on them.

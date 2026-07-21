@@ -2,10 +2,14 @@ package server
 
 import (
 	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"strings"
@@ -13,7 +17,9 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
+	agentv1 "github.com/sunday/forge/api/agent/v1alpha1"
 	forgev1alpha1 "github.com/sunday/forge/api/v1alpha1"
+	infrav1 "github.com/sunday/forge/capi-provider/api/v1alpha1"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -24,18 +30,27 @@ import (
 const idempotencyAnnotation = "forge.sunday.io/idempotency-key"
 
 type Config struct {
-	Address  string
-	AuthMode string
-	Token    string
+	Address             string
+	AuthMode            string
+	Token               string
+	SystemNamespace     string
+	AgentServiceName    string
+	AgentPublicEndpoint string
 }
 
 func ConfigFromEnv() Config {
-	cfg := Config{Address: os.Getenv("FORGE_API_ADDRESS"), AuthMode: strings.ToLower(os.Getenv("FORGE_AUTH_MODE")), Token: os.Getenv("FORGE_API_TOKEN")}
+	cfg := Config{Address: os.Getenv("FORGE_API_ADDRESS"), AuthMode: strings.ToLower(os.Getenv("FORGE_AUTH_MODE")), Token: os.Getenv("FORGE_API_TOKEN"), SystemNamespace: os.Getenv("FORGE_SYSTEM_NAMESPACE"), AgentServiceName: os.Getenv("FORGE_AGENT_SERVICE_NAME"), AgentPublicEndpoint: os.Getenv("FORGE_AGENT_PUBLIC_ENDPOINT")}
 	if cfg.Address == "" {
 		cfg.Address = ":8080"
 	}
 	if cfg.AuthMode == "" {
 		cfg.AuthMode = "static"
+	}
+	if cfg.SystemNamespace == "" {
+		cfg.SystemNamespace = "forge-system"
+	}
+	if cfg.AgentServiceName == "" {
+		cfg.AgentServiceName = "forge-host-provider"
 	}
 	return cfg
 }
@@ -47,6 +62,12 @@ type Server struct {
 }
 
 func New(kubeClient client.Client, cfg Config) *Server {
+	if cfg.SystemNamespace == "" {
+		cfg.SystemNamespace = "forge-system"
+	}
+	if cfg.AgentServiceName == "" {
+		cfg.AgentServiceName = "forge-host-provider"
+	}
 	s := &Server{client: kubeClient, config: cfg, router: chi.NewRouter()}
 	s.router.Use(middleware.RequestID, middleware.RealIP, middleware.Recoverer, requestLogger, s.authenticate)
 	s.routes()
@@ -96,7 +117,146 @@ func (s *Server) routes() {
 		r.Get("/gpu-nodes", s.listNodes)
 		r.Post("/gpu-nodes", s.createNode)
 		r.Get("/gpu-nodes/{name}", s.getNode)
+		r.Post("/gpu-nodes/{name}/enrollments", s.createNodeEnrollment)
+		r.Post("/gpu-nodes/{name}/force-detach", s.forceDetachNode)
 	})
+}
+
+const enrollmentTTL = 30 * time.Minute
+
+func (s *Server) createNodeEnrollment(w http.ResponseWriter, r *http.Request) {
+	node := &forgev1alpha1.GPUNode{}
+	if err := s.client.Get(r.Context(), types.NamespacedName{Name: r.PathValue("name")}, node); err != nil {
+		writeKubeError(w, err)
+		return
+	}
+	if node.UID == "" {
+		writeError(w, http.StatusConflict, "GPU node identity is not ready")
+		return
+	}
+	endpoint, ca, err := s.agentEndpointAndCA(r.Context())
+	if err != nil {
+		writeError(w, http.StatusServiceUnavailable, err.Error())
+		return
+	}
+	raw := make([]byte, 32)
+	if _, err := rand.Read(raw); err != nil {
+		writeError(w, http.StatusInternalServerError, "generate enrollment token")
+		return
+	}
+	token := hex.EncodeToString(raw)
+	hash := sha256.Sum256([]byte(token))
+	expires := time.Now().UTC().Add(enrollmentTTL)
+	secret := &corev1.Secret{}
+	key := types.NamespacedName{Namespace: s.config.SystemNamespace, Name: agentv1.EnrollmentSecretName(string(node.UID))}
+	err = s.client.Get(r.Context(), key, secret)
+	if apierrors.IsNotFound(err) {
+		secret = &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: key.Name, Namespace: key.Namespace}}
+	} else if err != nil {
+		writeKubeError(w, err)
+		return
+	}
+	secret.Type = corev1.SecretType(agentv1.EnrollmentSecretType)
+	secret.Labels = map[string]string{"forge.sunday.io/gpu-node": node.Name}
+	secret.Data = map[string][]byte{
+		agentv1.SecretKeyTokenHash: []byte(hex.EncodeToString(hash[:])),
+		agentv1.SecretKeyNodeName:  []byte(node.Name),
+		agentv1.SecretKeyNodeUID:   []byte(node.UID),
+		agentv1.SecretKeyExpiresAt: []byte(expires.Format(time.RFC3339Nano)),
+	}
+	if secret.ResourceVersion == "" {
+		err = s.client.Create(r.Context(), secret)
+	} else {
+		err = s.client.Update(r.Context(), secret)
+	}
+	if err != nil {
+		writeKubeError(w, err)
+		return
+	}
+	bundle := agentv1.EnrollmentBundle{APIVersion: agentv1.APIVersion, Kind: agentv1.EnrollmentKind, NodeName: node.Name, NodeUID: string(node.UID), Address: node.Spec.Address, AgentEndpoint: endpoint, CACertificate: string(ca), BootstrapToken: token, ExpiresAt: expires}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusCreated, bundle)
+}
+
+func (s *Server) agentEndpointAndCA(ctx context.Context) (string, []byte, error) {
+	secret := &corev1.Secret{}
+	if err := s.client.Get(ctx, types.NamespacedName{Namespace: s.config.SystemNamespace, Name: agentv1.PKISecretName}, secret); err != nil {
+		return "", nil, fmt.Errorf("host provider PKI is not ready")
+	}
+	ca := secret.Data[agentv1.SecretKeyCACert]
+	if len(ca) == 0 {
+		return "", nil, fmt.Errorf("host provider CA is not ready")
+	}
+	if s.config.AgentPublicEndpoint != "" {
+		return strings.TrimSuffix(s.config.AgentPublicEndpoint, "/"), ca, nil
+	}
+	service := &corev1.Service{}
+	if err := s.client.Get(ctx, types.NamespacedName{Namespace: s.config.SystemNamespace, Name: s.config.AgentServiceName}, service); err != nil {
+		return "", nil, fmt.Errorf("host provider service is not ready")
+	}
+	if len(service.Status.LoadBalancer.Ingress) == 0 {
+		return "", nil, fmt.Errorf("host provider load balancer has no address")
+	}
+	ingress := service.Status.LoadBalancer.Ingress[0]
+	host := ingress.Hostname
+	if host == "" {
+		host = ingress.IP
+	}
+	if host == "" {
+		return "", nil, fmt.Errorf("host provider load balancer has no address")
+	}
+	port := int32(8443)
+	if len(service.Spec.Ports) > 0 && service.Spec.Ports[0].Port != 0 {
+		port = service.Spec.Ports[0].Port
+	}
+	return "https://" + net.JoinHostPort(host, fmt.Sprint(port)), ca, nil
+}
+
+func (s *Server) forceDetachNode(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		AcknowledgeUnsafeReuse bool `json:"acknowledgeUnsafeReuse"`
+	}
+	if !decode(w, r, &body) {
+		return
+	}
+	if !body.AcknowledgeUnsafeReuse {
+		writeError(w, http.StatusBadRequest, "acknowledgeUnsafeReuse must be true")
+		return
+	}
+	node := &forgev1alpha1.GPUNode{}
+	if err := s.client.Get(r.Context(), types.NamespacedName{Name: r.PathValue("name")}, node); err != nil {
+		writeKubeError(w, err)
+		return
+	}
+	if node.Status.Assignment == nil {
+		writeError(w, http.StatusConflict, "GPU node is not assigned")
+		return
+	}
+	assignment := node.Status.Assignment
+	provision := &infrav1.HostProvision{}
+	if err := s.client.Get(r.Context(), types.NamespacedName{Namespace: assignment.Namespace, Name: assignment.HostProvisionRef}, provision); err != nil {
+		writeKubeError(w, err)
+		return
+	}
+	if assignment.HostProvisionUID != "" && assignment.HostProvisionUID != string(provision.UID) {
+		writeError(w, http.StatusConflict, "GPU node assignment refers to a different HostProvision incarnation")
+		return
+	}
+	cleanupFailed := provision.Status.OperationType == infrav1.HostOperationCleanup && provision.Status.OperationState == infrav1.HostOperationFailed
+	if provision.DeletionTimestamp.IsZero() && !cleanupFailed && node.Status.Phase != forgev1alpha1.NodePhaseQuarantined {
+		writeError(w, http.StatusConflict, "force detach is only available for blocked deletion or cleanup")
+		return
+	}
+	before := provision.DeepCopy()
+	if provision.Annotations == nil {
+		provision.Annotations = map[string]string{}
+	}
+	provision.Annotations[agentv1.ForceDetachAnnotation] = "true"
+	if err := s.client.Patch(r.Context(), provision, client.MergeFrom(before)); err != nil {
+		writeKubeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusAccepted, map[string]string{"status": "force detach requested", "node": node.Name, "hostProvision": provision.Namespace + "/" + provision.Name})
 }
 
 func (s *Server) authenticate(next http.Handler) http.Handler {

@@ -16,10 +16,11 @@ training_cluster="training-${suffix}"
 inference_cluster="inference-${suffix}"
 training_pool="training-pool-${suffix}"
 inference_pool="inference-pool-${suffix}"
-api_port="18080"
-artifact_port="18081"
-predictive_port="18082"
-llmd_port="18083"
+base_port="${FORGE_SMOKE_BASE_PORT:-$((30000 + ($$ % 5000) * 5))}"
+api_port="${base_port}"
+artifact_port="$((base_port + 1))"
+predictive_port="$((base_port + 2))"
+llmd_port="$((base_port + 3))"
 pids=()
 
 for command in curl go jq kubectl; do

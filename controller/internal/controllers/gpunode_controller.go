@@ -2,6 +2,7 @@ package controllers
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	forgev1alpha1 "github.com/sunday/forge/api/v1alpha1"
@@ -29,13 +30,25 @@ func (r *GPUNodeReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 		setCondition(&node.Status.Conditions, node.Generation, forgev1alpha1.ConditionReady, metav1.ConditionFalse, "AwaitingHeartbeat", "waiting for the enrolled host agent to report inventory")
 	case time.Since(node.Status.LastHeartbeatTime.Time) > time.Minute:
 		setCondition(&node.Status.Conditions, node.Generation, forgev1alpha1.ConditionReady, metav1.ConditionFalse, "AgentOffline", "host agent heartbeat is stale")
+	case !validGPUNodeInventory(node):
+		if node.Status.Assignment == nil {
+			node.Status.Phase = forgev1alpha1.NodePhasePending
+		}
+		setCondition(&node.Status.Conditions, node.Generation, forgev1alpha1.ConditionReady, metav1.ConditionFalse, "InvalidInventory", "Ubuntu 24.04 CPU, memory, disk, and NVIDIA GPU inventory is required")
 	default:
+		if node.Status.Phase == forgev1alpha1.NodePhasePending && node.Status.Assignment == nil {
+			node.Status.Phase = forgev1alpha1.NodePhaseFree
+		}
 		setCondition(&node.Status.Conditions, node.Generation, forgev1alpha1.ConditionReady, metav1.ConditionTrue, "Healthy", "node inventory and host agent heartbeat are healthy")
 	}
 	if err := patchStatus(ctx, r.Client, before, node); err != nil {
 		return ctrl.Result{}, err
 	}
 	return ctrl.Result{RequeueAfter: 30 * time.Second}, nil
+}
+
+func validGPUNodeInventory(node *forgev1alpha1.GPUNode) bool {
+	return node.Status.CPU.Cores > 0 && node.Status.Memory != "" && len(node.Status.Disks) > 0 && strings.HasPrefix(node.Status.OS.Version, "24.04") && node.Status.NVIDIAGPU.Count > 0 && node.Status.NVIDIAGPU.Model != "" && int(node.Status.NVIDIAGPU.Count) <= len(node.Status.NVIDIAGPU.UUIDs)
 }
 
 func nodeEnabled(node *forgev1alpha1.GPUNode) bool {

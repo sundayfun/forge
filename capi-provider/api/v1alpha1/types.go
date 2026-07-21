@@ -95,8 +95,14 @@ type ForgeMachineList struct {
 	Items           []ForgeMachine `json:"items"`
 }
 
+type TemplateObjectMeta struct {
+	Labels      map[string]string `json:"labels,omitempty"`
+	Annotations map[string]string `json:"annotations,omitempty"`
+}
+
 type ForgeMachineTemplateResource struct {
-	Spec ForgeMachineSpec `json:"spec"`
+	Metadata TemplateObjectMeta `json:"metadata,omitempty"`
+	Spec     ForgeMachineSpec   `json:"spec"`
 }
 
 type ForgeMachineTemplateSpec struct {
@@ -161,16 +167,18 @@ const (
 )
 
 type HostProvisionStatus struct {
-	Phase             HostProvisionPhase `json:"phase,omitempty"`
-	GPUNodeRef        string             `json:"gpuNodeRef,omitempty"`
-	OperationID       string             `json:"operationID,omitempty"`
-	OperationType     HostOperationType  `json:"operationType,omitempty"`
-	OperationState    HostOperationState `json:"operationState,omitempty"`
-	ProviderID        string             `json:"providerID,omitempty"`
-	Addresses         []MachineAddress   `json:"addresses,omitempty"`
-	LastHeartbeatTime *metav1.Time       `json:"lastHeartbeatTime,omitempty"`
-	Message           string             `json:"message,omitempty"`
-	Conditions        []metav1.Condition `json:"conditions,omitempty"`
+	Phase              HostProvisionPhase `json:"phase,omitempty"`
+	GPUNodeRef         string             `json:"gpuNodeRef,omitempty"`
+	OperationID        string             `json:"operationID,omitempty"`
+	OperationType      HostOperationType  `json:"operationType,omitempty"`
+	OperationState     HostOperationState `json:"operationState,omitempty"`
+	OperationStartedAt *metav1.Time       `json:"operationStartedAt,omitempty"`
+	OperationUpdatedAt *metav1.Time       `json:"operationUpdatedAt,omitempty"`
+	ProviderID         string             `json:"providerID,omitempty"`
+	Addresses          []MachineAddress   `json:"addresses,omitempty"`
+	LastHeartbeatTime  *metav1.Time       `json:"lastHeartbeatTime,omitempty"`
+	Message            string             `json:"message,omitempty"`
+	Conditions         []metav1.Condition `json:"conditions,omitempty"`
 }
 
 // +kubebuilder:object:root=true

@@ -110,6 +110,8 @@ spec:
                     type: string
                   hostProvisionRef:
                     type: string
+                  hostProvisionUID:
+                    type: string
                   namespace:
                     type: string
                   nodePoolName:
@@ -122,6 +124,7 @@ spec:
                 required:
                 - clusterName
                 - hostProvisionRef
+                - hostProvisionUID
                 - namespace
                 - nodePoolName
                 - purpose

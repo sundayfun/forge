@@ -79,7 +79,7 @@ func (r *NodePoolReconciler) Reconcile(ctx context.Context, req ctrl.Request) (c
 
 func (r *NodePoolReconciler) ensureMachineTemplate(ctx context.Context, pool *forgev1alpha1.NodePool, cluster *forgev1alpha1.WorkloadCluster) error {
 	obj := poolObject("infrastructure.cluster.x-k8s.io", "v1alpha1", "ForgeMachineTemplate", pool, cluster)
-	spec, err := forgeMachineTemplateSpec(pool)
+	spec, err := forgeMachineTemplateSpec(pool, cluster)
 	if err != nil {
 		return err
 	}
@@ -87,24 +87,30 @@ func (r *NodePoolReconciler) ensureMachineTemplate(ctx context.Context, pool *fo
 	return r.createOnly(ctx, obj)
 }
 
-func forgeMachineTemplateSpec(pool *forgev1alpha1.NodePool) (map[string]any, error) {
+func forgeMachineTemplateSpec(pool *forgev1alpha1.NodePool, cluster *forgev1alpha1.WorkloadCluster) (map[string]any, error) {
 	selector, err := runtime.DefaultUnstructuredConverter.ToUnstructured(&pool.Spec.Selector)
 	if err != nil {
 		return nil, fmt.Errorf("convert node pool selector: %w", err)
 	}
-	return map[string]any{"template": map[string]any{"spec": map[string]any{
-		"hostClassRef": pool.Spec.HostClassRef,
-		"selector":     selector,
-		"resources": map[string]any{
-			"cpus":         int64(cpu(pool)),
-			"memory":       memory(pool),
-			"disk":         disk(pool),
-			"architecture": architecture(pool),
-			"gpuModel":     pool.Spec.GPU.Model,
-			"gpuCount":     int64(pool.Spec.GPU.Count),
-			"simulatedGPU": pool.Spec.GPU.Simulated,
-		},
-	}}}, nil
+	return map[string]any{"template": map[string]any{
+		"metadata": map[string]any{"labels": map[string]any{
+			LabelWorkloadCluster:        pool.Spec.ClusterRef,
+			"forge.sunday.io/node-pool": pool.Name,
+			"forge.sunday.io/purpose":   string(cluster.Spec.Purpose),
+		}},
+		"spec": map[string]any{
+			"hostClassRef": pool.Spec.HostClassRef,
+			"selector":     selector,
+			"resources": map[string]any{
+				"cpus":         int64(cpu(pool)),
+				"memory":       memory(pool),
+				"disk":         disk(pool),
+				"architecture": architecture(pool),
+				"gpuModel":     pool.Spec.GPU.Model,
+				"gpuCount":     int64(pool.Spec.GPU.Count),
+				"simulatedGPU": pool.Spec.GPU.Simulated,
+			},
+		}}}, nil
 }
 
 func (r *NodePoolReconciler) ensureBootstrapTemplate(ctx context.Context, pool *forgev1alpha1.NodePool, cluster *forgev1alpha1.WorkloadCluster) error {
@@ -121,7 +127,7 @@ func (r *NodePoolReconciler) ensureBootstrapTemplate(ctx context.Context, pool *
 
 func (r *NodePoolReconciler) ensureMachineDeployment(ctx context.Context, pool *forgev1alpha1.NodePool, cluster *forgev1alpha1.WorkloadCluster) error {
 	obj := poolObject("cluster.x-k8s.io", "v1beta2", "MachineDeployment", pool, cluster)
-	labels := map[string]any{"cluster.x-k8s.io/cluster-name": cluster.Name, LabelWorkloadCluster: cluster.Name, "forge.sunday.io/node-pool": pool.Name}
+	labels := map[string]any{"cluster.x-k8s.io/cluster-name": cluster.Name, LabelWorkloadCluster: cluster.Name, "forge.sunday.io/node-pool": pool.Name, "forge.sunday.io/purpose": string(cluster.Spec.Purpose)}
 	obj.Object["spec"] = map[string]any{"clusterName": cluster.Name, "replicas": int64(pool.Spec.Replicas), "selector": map[string]any{"matchLabels": labels}, "template": map[string]any{"metadata": map[string]any{"labels": labels}, "spec": map[string]any{"clusterName": cluster.Name, "version": versionWithV(cluster), "bootstrap": map[string]any{"configRef": capiReference("bootstrap.cluster.x-k8s.io", "KubeadmConfigTemplate", pool.Name)}, "infrastructureRef": capiReference("infrastructure.cluster.x-k8s.io", "ForgeMachineTemplate", pool.Name)}}}
 	current := &unstructured.Unstructured{}
 	current.SetGroupVersionKind(obj.GroupVersionKind())

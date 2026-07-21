@@ -6,6 +6,7 @@ resources:
 - kamaji-rbac.yaml
 - controller.yaml
 - capi-provider.yaml
+- host-provider.yaml
 - apiserver.yaml
 - artifacts.yaml
 - hostclasses.yaml

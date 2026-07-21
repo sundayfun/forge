@@ -21,7 +21,7 @@ func TestForgeMachineTemplateCarriesPlacementContract(t *testing.T) {
 		GPU:       forgev1alpha1.NodePoolGPUSpec{Count: 1},
 	}}
 
-	spec, err := forgeMachineTemplateSpec(pool)
+	spec, err := forgeMachineTemplateSpec(pool, &forgev1alpha1.WorkloadCluster{Spec: forgev1alpha1.WorkloadClusterSpec{Purpose: forgev1alpha1.PurposeTraining}})
 	if err != nil {
 		t.Fatal(err)
 	}
