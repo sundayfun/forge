@@ -1,0 +1,102 @@
+name: Build and verify
+
+on:
+  push:
+    branches:
+      - master
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build binaries
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: go.work
+          cache-dependency-path: "**/go.sum"
+
+      - name: Build
+        env:
+          CGO_ENABLED: "0"
+        run: |
+          mkdir -p bin
+          go build -trimpath -o bin/forge-controller ./controller/cmd/forge-controller
+          go build -trimpath -o bin/forge-apiserver ./apiserver/cmd/forge-apiserver
+          go build -trimpath -o bin/forge-capi-provider ./capi-provider/cmd/forge-capi-provider
+          go build -trimpath -o bin/forge-host-provider ./host-provider/cmd/forge-host-provider
+          go build -trimpath -o bin/forge-host-agent ./host-agent/cmd/forge-host-agent
+          go build -trimpath -o bin/forge-host-helper ./host-agent/cmd/forge-host-helper
+          go build -trimpath -o bin/forge ./cli/cmd/forge
+          go build -trimpath -o bin/forge-runtime-sim ./runtime-sim/cmd/forge-runtime-sim
+
+      - name: Upload binaries
+        uses: actions/upload-artifact@v7
+        with:
+          name: forge-linux-amd64
+          path: bin/
+          retention-days: 7
+
+  generated:
+    name: Generated files
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: go.work
+          cache-dependency-path: "**/go.sum"
+
+      - name: Regenerate API code and CRDs
+        env:
+          CONTROLLER_GEN_VERSION: v0.21.0
+        run: |
+          go run "sigs.k8s.io/controller-tools/cmd/controller-gen@${CONTROLLER_GEN_VERSION}" object:headerFile="hack/boilerplate.go.txt" paths="./api/..."
+          go run "sigs.k8s.io/controller-tools/cmd/controller-gen@${CONTROLLER_GEN_VERSION}" crd:crdVersions=v1 paths="./api/..." output:crd:artifacts:config=config/crd/bases
+          go run "sigs.k8s.io/controller-tools/cmd/controller-gen@${CONTROLLER_GEN_VERSION}" object:headerFile="hack/boilerplate.go.txt" paths="./capi-provider/api/..."
+          go run "sigs.k8s.io/controller-tools/cmd/controller-gen@${CONTROLLER_GEN_VERSION}" crd:crdVersions=v1 paths="./capi-provider/api/..." output:crd:artifacts:config=config/crd/bases
+
+      - name: Check generated files
+        run: git diff --exit-code -- api/v1alpha1/zz_generated.deepcopy.go capi-provider/api/v1alpha1/zz_generated.deepcopy.go config/crd/bases
+
+  modules:
+    name: Module metadata
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: go.work
+          cache-dependency-path: "**/go.sum"
+
+      - name: Tidy modules
+        shell: bash
+        run: |
+          modules=(api apiserver capi-provider cli controller host-agent host-provider runtime-sim)
+          for module in "${modules[@]}"; do
+            (cd "${module}" && go mod tidy)
+          done
+
+      - name: Check module metadata
+        run: git diff --exit-code

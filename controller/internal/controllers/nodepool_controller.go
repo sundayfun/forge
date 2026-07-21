@@ -94,7 +94,7 @@ func forgeMachineTemplateSpec(pool *forgev1alpha1.NodePool, cluster *forgev1alph
 	}
 	return map[string]any{"template": map[string]any{
 		"metadata": map[string]any{"labels": map[string]any{
-			LabelWorkloadCluster:        pool.Spec.ClusterRef,
+			LabelWorkloadCluster:         pool.Spec.ClusterRef,
 			"forge.sunday.fun/node-pool": pool.Name,
 			"forge.sunday.fun/purpose":   string(cluster.Spec.Purpose),
 		}},

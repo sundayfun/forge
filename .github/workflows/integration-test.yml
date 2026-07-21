@@ -1,0 +1,77 @@
+name: Integration tests
+
+on:
+  push:
+    branches:
+      - master
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  kind:
+    name: kind smoke tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      FORGE_IMAGE: forge:ci
+      FORGE_WORKLOAD_CLUSTER_BACKEND: local
+      KEEP_KIND: "1"
+      KIND_CLUSTER_NAME: forge-ci
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: go.work
+          cache-dependency-path: "**/go.sum"
+
+      - name: Install kind
+        env:
+          KIND_VERSION: v0.31.0
+        run: go install "sigs.k8s.io/kind@${KIND_VERSION}"
+
+      - name: Check Docker
+        run: docker info
+
+      - name: Build integration image
+        run: docker build --tag "${FORGE_IMAGE}" .
+
+      - name: Run control-plane smoke test
+        run: bash scripts/test-kind.sh
+
+      - name: Run bare-metal lifecycle test
+        run: bash scripts/test-baremetal-sim.sh
+
+      - name: Collect kind logs
+        if: failure()
+        shell: bash
+        run: |
+          if kind get clusters | grep -Fxq "${KIND_CLUSTER_NAME}"; then
+            kind export logs /tmp/kind-logs --name "${KIND_CLUSTER_NAME}"
+          fi
+
+      - name: Upload kind logs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: kind-logs
+          path: /tmp/kind-logs/
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Delete kind cluster
+        if: always()
+        shell: bash
+        run: |
+          if command -v kind >/dev/null; then
+            bash scripts/kind-down.sh
+          fi
