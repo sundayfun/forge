@@ -19,7 +19,7 @@ updates:
       - /controller
       - /host-agent
       - /host-provider
-      - /runtime-sim
+      - /test/runtime-sim
     schedule:
       interval: weekly
     groups:
@@ -28,6 +28,13 @@ updates:
           - "*"
 
   - package-ecosystem: docker
-    directory: /
+    directories:
+      - /apiserver
+      - /capi-provider
+      - /cli
+      - /controller
+      - /host-agent
+      - /host-provider
+      - /test/runtime-sim
     schedule:
       interval: weekly

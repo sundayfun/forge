@@ -2,7 +2,7 @@
 set -euo pipefail
 
 cluster_name="${KIND_CLUSTER_NAME:-forge-underlay}"
-image="${FORGE_IMAGE:-forge:dev}"
+runtime_sim_image="${FORGE_RUNTIME_SIM_IMAGE:-forge-runtime-sim:dev}"
 context="kind-${cluster_name}"
 suffix="$(date +%s)-$$"
 tenant="smoke-${suffix}"
@@ -111,8 +111,8 @@ start_forward service/forge-apiserver "${api_port}:8080" forge-system
 wait_http "http://127.0.0.1:${api_port}/healthz"
 
 echo "creating inference profiles"
-forge profile create "${predictive_profile}" --engine KServe --runtime custom --image "${image}" --local-simulation >/dev/null
-forge profile create "${llmd_profile}" --engine LLMD --runtime llm-d --image "${image}" --local-simulation --tensor-parallelism 1 >/dev/null
+forge profile create "${predictive_profile}" --engine KServe --runtime custom --image "${runtime_sim_image}" --local-simulation >/dev/null
+forge profile create "${llmd_profile}" --engine LLMD --runtime llm-d --image "${runtime_sim_image}" --local-simulation --tensor-parallelism 1 >/dev/null
 wait_phase inferenceprofile "${predictive_profile}" Ready
 wait_phase inferenceprofile "${llmd_profile}" Ready
 
@@ -128,7 +128,7 @@ wait_phase nodepool "${training_pool}" Ready "${namespace}"
 wait_phase nodepool "${inference_pool}" Ready "${namespace}"
 
 echo "running simulated training and verifying its artifact"
-forge train submit "${tenant}" "${training_run}" --cluster "${training_cluster}" --image "${image}" --nodes 1 --gpus-per-node 1 --output "artifact://smoke/${training_run}" >/dev/null
+forge train submit "${tenant}" "${training_run}" --cluster "${training_cluster}" --image "${runtime_sim_image}" --nodes 1 --gpus-per-node 1 --output "artifact://smoke/${training_run}" >/dev/null
 wait_phase trainingrun "${training_run}" Succeeded "${namespace}"
 start_forward service/forge-artifacts "${artifact_port}:8080" forge-system
 wait_http "http://127.0.0.1:${artifact_port}/healthz"

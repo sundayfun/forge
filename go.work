@@ -8,5 +8,5 @@ use (
 	./controller
 	./host-agent
 	./host-provider
-	./runtime-sim
+	./test/runtime-sim
 )

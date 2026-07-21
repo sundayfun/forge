@@ -16,7 +16,7 @@ spec:
       serviceAccountName: forge-controller
       containers:
       - name: controller
-        image: forge:dev
+        image: forge-controller:dev
         imagePullPolicy: IfNotPresent
         command: ["/forge-controller"]
         args: ["--metrics-bind-address=:8080", "--health-probe-bind-address=:8081"]
@@ -24,7 +24,7 @@ spec:
         - name: FORGE_WORKLOAD_CLUSTER_BACKEND
           value: capi
         - name: FORGE_RUNTIME_IMAGE
-          value: forge:dev
+          value: forge-runtime-sim:dev
         - name: FORGE_ARTIFACT_BASE_URL
           value: http://host.lima.internal:18081/artifacts
         ports:

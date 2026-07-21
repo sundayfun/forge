@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"os"
 
-	"github.com/sundayfun/forge/runtime-sim/internal/sim"
+	"github.com/sundayfun/forge/test/runtime-sim/internal/sim"
 )
 
 func main() {

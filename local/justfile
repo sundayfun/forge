@@ -1,2 +1,2 @@
 create-cluster:
-    kind create cluster --config config.yaml
+    kind create cluster --config ../test/kind/config.yaml

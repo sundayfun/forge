@@ -2,7 +2,12 @@
 set -euo pipefail
 
 cluster_name="${KIND_CLUSTER_NAME:-forge-underlay}"
-image="${FORGE_IMAGE:-forge:dev}"
+controller_image="${FORGE_CONTROLLER_IMAGE:-forge-controller:dev}"
+apiserver_image="${FORGE_APISERVER_IMAGE:-forge-apiserver:dev}"
+capi_provider_image="${FORGE_CAPI_PROVIDER_IMAGE:-forge-capi-provider:dev}"
+host_provider_image="${FORGE_HOST_PROVIDER_IMAGE:-forge-host-provider:dev}"
+runtime_sim_image="${FORGE_RUNTIME_SIM_IMAGE:-forge-runtime-sim:dev}"
+images=("${controller_image}" "${apiserver_image}" "${capi_provider_image}" "${host_provider_image}" "${runtime_sim_image}")
 context="kind-${cluster_name}"
 backend="${FORGE_WORKLOAD_CLUSTER_BACKEND:-capi}"
 capi_version="${CAPI_VERSION:-v1.13.1}"
@@ -45,12 +50,12 @@ apply_release_manifest() {
 
 kubectl config use-context "${context}" >/dev/null
 
-echo "loading ${image} into ${cluster_name}"
-if ! kind load docker-image "${image}" --name "${cluster_name}"; then
+echo "loading component images into ${cluster_name}: ${images[*]}"
+if ! kind load docker-image "${images[@]}" --name "${cluster_name}"; then
   echo "kind image loading is incompatible with this containerd config; using direct containerd import"
   archive="$(mktemp -t forge-image.XXXXXX.tar)"
   trap 'rm -f "${archive}"' EXIT
-  docker save --output "${archive}" "${image}"
+  docker save --output "${archive}" "${images[@]}"
   while IFS= read -r node; do
     if [[ "${node}" == *-external-load-balancer ]]; then
       continue
@@ -83,7 +88,7 @@ if [[ "${backend}" == "capi" ]]; then
   kubectl -n kamaji-system rollout status deployment/capi-kamaji-controller-manager --timeout=300s
 else
   echo "installing local upstream API stubs"
-  kubectl apply -f config/local/upstream-crds.yaml
+  kubectl apply -f test/fixtures/upstream-crds.yaml
 fi
 
 echo "installing Forge"
@@ -113,16 +118,16 @@ for crd in "${crds[@]}"; do
 done
 
 kubectl apply -k config/default
-kubectl -n forge-system set image deployment/forge-controller controller="${image}"
+kubectl -n forge-system set image deployment/forge-controller controller="${controller_image}"
 artifact_base_url="http://host.lima.internal:18081/artifacts"
 if [[ "${backend}" == "local" ]]; then
   artifact_base_url="http://forge-artifacts.forge-system.svc:8080/artifacts"
 fi
-kubectl -n forge-system set env deployment/forge-controller FORGE_RUNTIME_IMAGE="${image}" FORGE_WORKLOAD_CLUSTER_BACKEND="${backend}" FORGE_ARTIFACT_BASE_URL="${artifact_base_url}"
-kubectl -n forge-system set image deployment/forge-apiserver apiserver="${image}"
-kubectl -n forge-system set image deployment/forge-capi-provider provider="${image}"
-kubectl -n forge-system set image deployment/forge-host-provider provider="${image}"
-kubectl -n forge-system set image deployment/forge-artifacts store="${image}"
+kubectl -n forge-system set env deployment/forge-controller FORGE_RUNTIME_IMAGE="${runtime_sim_image}" FORGE_WORKLOAD_CLUSTER_BACKEND="${backend}" FORGE_ARTIFACT_BASE_URL="${artifact_base_url}"
+kubectl -n forge-system set image deployment/forge-apiserver apiserver="${apiserver_image}"
+kubectl -n forge-system set image deployment/forge-capi-provider provider="${capi_provider_image}"
+kubectl -n forge-system set image deployment/forge-host-provider provider="${host_provider_image}"
+kubectl -n forge-system set image deployment/forge-artifacts store="${runtime_sim_image}"
 kubectl -n forge-system rollout restart deployment/forge-controller deployment/forge-apiserver deployment/forge-capi-provider deployment/forge-host-provider deployment/forge-artifacts
 
 kubectl -n forge-system rollout status deployment/forge-controller --timeout=180s

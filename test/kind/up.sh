@@ -2,7 +2,7 @@
 set -euo pipefail
 
 cluster_name="${KIND_CLUSTER_NAME:-forge-underlay}"
-config="${KIND_CONFIG:-local/config.yaml}"
+config="${KIND_CONFIG:-test/kind/config.yaml}"
 context="kind-${cluster_name}"
 
 for command in docker kind kubectl; do

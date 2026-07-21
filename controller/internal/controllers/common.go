@@ -17,7 +17,7 @@ const (
 	LabelWorkloadCluster = "forge.sunday.fun/workload-cluster"
 	LabelManagedBy       = "app.kubernetes.io/managed-by"
 	ManagedByForge       = "forge"
-	DefaultRuntimeImage  = "forge:dev"
+	DefaultRuntimeImage  = "forge-runtime-sim:dev"
 )
 
 type Config struct {

@@ -40,21 +40,21 @@ jobs:
           fi
 
   go-vet:
-    name: Go vet (${{ matrix.module }})
+    name: Go vet (${{ matrix.name }})
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
-        module:
-          - api
-          - apiserver
-          - capi-provider
-          - cli
-          - controller
-          - host-agent
-          - host-provider
-          - runtime-sim
+        include:
+          - {module: api, name: api}
+          - {module: apiserver, name: apiserver}
+          - {module: capi-provider, name: capi-provider}
+          - {module: cli, name: cli}
+          - {module: controller, name: controller}
+          - {module: host-agent, name: host-agent}
+          - {module: host-provider, name: host-provider}
+          - {module: test/runtime-sim, name: runtime-sim}
     steps:
       - name: Check out repository
         uses: actions/checkout@v6
@@ -84,7 +84,7 @@ jobs:
           cache: false
 
       - name: Check shell scripts
-        run: shellcheck --severity=warning scripts/*.sh
+        run: find test -name '*.sh' -print0 | xargs -0 shellcheck --severity=warning
 
       - name: Check GitHub Actions workflows
         env:

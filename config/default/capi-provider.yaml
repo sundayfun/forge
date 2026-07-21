@@ -16,7 +16,7 @@ spec:
       serviceAccountName: forge-capi-provider
       containers:
       - name: provider
-        image: forge:dev
+        image: forge-capi-provider:dev
         imagePullPolicy: IfNotPresent
         command: ["/forge-capi-provider"]
         args: ["--metrics-bind-address=0"]

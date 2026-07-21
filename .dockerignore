@@ -3,7 +3,6 @@ bin
 docs
 local
 config
-scripts
 architecture.svg
 README.md
 **/*_test.go

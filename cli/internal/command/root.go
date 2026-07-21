@@ -137,7 +137,7 @@ func profileCommand(cfg *clientConfig) *cobra.Command {
 	}}
 	create.Flags().StringVar(&engine, "engine", "KServe", "KServe or LLMD")
 	create.Flags().StringVar(&runtimeName, "runtime", "custom", "serving runtime")
-	create.Flags().StringVar(&image, "image", "forge:dev", "runtime image")
+	create.Flags().StringVar(&image, "image", "forge-runtime-sim:dev", "runtime image")
 	create.Flags().Int32Var(&gpus, "gpus", 1, "GPUs per replica")
 	create.Flags().Int32Var(&tensor, "tensor-parallelism", 1, "tensor parallelism")
 	create.Flags().BoolVar(&local, "local-simulation", false, "use the local runtime simulator")
@@ -227,7 +227,7 @@ func trainCommand(cfg *clientConfig) *cobra.Command {
 		return cfg.request(http.MethodPost, fmt.Sprintf("/v1/tenants/%s/training-runs", args[0]), map[string]any{"metadata": map[string]any{"name": args[1]}, "spec": map[string]any{"clusterRef": cluster, "image": image, "nodes": nodes, "gpusPerNode": gpus, "outputURI": output}})
 	}}
 	submit.Flags().StringVar(&cluster, "cluster", "", "training WorkloadCluster name (required)")
-	submit.Flags().StringVar(&image, "image", "forge:dev", "training image")
+	submit.Flags().StringVar(&image, "image", "forge-runtime-sim:dev", "training image")
 	submit.Flags().StringVar(&output, "output", "artifact://model", "artifact output URI")
 	submit.Flags().Int32Var(&nodes, "nodes", 1, "worker nodes")
 	submit.Flags().Int32Var(&gpus, "gpus-per-node", 1, "GPUs per node")

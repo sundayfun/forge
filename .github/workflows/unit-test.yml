@@ -16,21 +16,21 @@ concurrency:
 
 jobs:
   test:
-    name: Unit tests (${{ matrix.module }})
+    name: Unit tests (${{ matrix.artifact }})
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        module:
-          - api
-          - apiserver
-          - capi-provider
-          - cli
-          - controller
-          - host-agent
-          - host-provider
-          - runtime-sim
+        include:
+          - {module: api, artifact: api}
+          - {module: apiserver, artifact: apiserver}
+          - {module: capi-provider, artifact: capi-provider}
+          - {module: cli, artifact: cli}
+          - {module: controller, artifact: controller}
+          - {module: host-agent, artifact: host-agent}
+          - {module: host-provider, artifact: host-provider}
+          - {module: test/runtime-sim, artifact: runtime-sim}
     steps:
       - name: Check out repository
         uses: actions/checkout@v6
@@ -49,7 +49,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: coverage-${{ matrix.module }}
+          name: coverage-${{ matrix.artifact }}
           path: ${{ matrix.module }}/coverage.out
           if-no-files-found: ignore
           retention-days: 7

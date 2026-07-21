@@ -1,12 +1,18 @@
 set shell := ["bash", "-euo", "pipefail", "-c"]
 export GOCACHE := env("GOCACHE", "/tmp/forge-gocache")
 
-modules := "api capi-provider controller apiserver cli host-agent host-provider runtime-sim"
+modules := "api capi-provider controller apiserver cli host-agent host-provider test/runtime-sim"
 controller_gen_version := "v0.21.0"
 kind_cluster := env("KIND_CLUSTER_NAME", "forge-underlay")
 baremetal_kind_cluster := env("BAREMETAL_KIND_CLUSTER_NAME", "forge-baremetal-sim")
-kind_config := env("KIND_CONFIG", "local/config.yaml")
-image := env("FORGE_IMAGE", "forge:dev")
+kind_config := env("KIND_CONFIG", "test/kind/config.yaml")
+export FORGE_CONTROLLER_IMAGE := env("FORGE_CONTROLLER_IMAGE", "forge-controller:dev")
+export FORGE_APISERVER_IMAGE := env("FORGE_APISERVER_IMAGE", "forge-apiserver:dev")
+export FORGE_CAPI_PROVIDER_IMAGE := env("FORGE_CAPI_PROVIDER_IMAGE", "forge-capi-provider:dev")
+export FORGE_HOST_PROVIDER_IMAGE := env("FORGE_HOST_PROVIDER_IMAGE", "forge-host-provider:dev")
+export FORGE_HOST_AGENT_IMAGE := env("FORGE_HOST_AGENT_IMAGE", "forge-host-agent:dev")
+export FORGE_CLI_IMAGE := env("FORGE_CLI_IMAGE", "forge-cli:dev")
+export FORGE_RUNTIME_SIM_IMAGE := env("FORGE_RUNTIME_SIM_IMAGE", "forge-runtime-sim:dev")
 baremetal_agent_arch := env("FORGE_BAREMETAL_AGENT_ARCH", "amd64")
 
 default: 
@@ -22,7 +28,7 @@ generate:
 
 # Format source and normalize every component's module metadata.
 fmt:
-    gofmt -w $(find api apiserver capi-provider cli controller host-agent host-provider runtime-sim -name '*.go' -type f)
+    gofmt -w $(find api apiserver capi-provider cli controller host-agent host-provider test/runtime-sim -name '*.go' -type f)
     @for module in {{modules}}; do (cd "$module" && go mod tidy); done
 
 # Run unit tests for every independent module.
@@ -39,14 +45,14 @@ build:
     go build -o bin/forge-host-agent ./host-agent/cmd/forge-host-agent
     go build -o bin/forge-host-helper ./host-agent/cmd/forge-host-helper
     go build -o bin/forge ./cli/cmd/forge
-    go build -o bin/forge-runtime-sim ./runtime-sim/cmd/forge-runtime-sim
+    go build -o bin/forge-runtime-sim ./test/runtime-sim/cmd/forge-runtime-sim
 
-# Build the Linux host agent and export the runtime image consumed by Lima nodes.
-host-assets: image
+# Build the Linux host agent and export the simulator image consumed by Lima nodes.
+host-assets: image-runtime-sim
     mkdir -p bin
     GOOS=linux GOARCH="$(go env GOARCH)" CGO_ENABLED=0 go build -o "bin/forge-host-agent-linux-$(go env GOARCH)" ./host-agent/cmd/forge-host-agent
     GOOS=linux GOARCH="$(go env GOARCH)" CGO_ENABLED=0 go build -o "bin/forge-host-helper-linux-$(go env GOARCH)" ./host-agent/cmd/forge-host-helper
-    docker save --output bin/forge-runtime-image.tar {{image}}
+    docker save --output bin/forge-runtime-image.tar {{FORGE_RUNTIME_SIM_IMAGE}}
 
 # Cross-compile the binaries copied by the bare-metal enrollment playbook.
 baremetal-agent-assets:
@@ -78,35 +84,68 @@ local: host-assets
 
 # Create one real Kamaji/CAPI WorkloadCluster and one Lima-backed overlay node.
 workload-smoke:
-    bash scripts/workload-cluster-smoke.sh
+    bash test/workload/smoke.sh
 
-# Build the multi-component local image.
-image:
-    docker build -t {{image}} .
+# Build the controller image.
+image-controller:
+    docker build --file controller/Dockerfile --tag {{FORGE_CONTROLLER_IMAGE}} .
+
+# Build the API server image.
+image-apiserver:
+    docker build --file apiserver/Dockerfile --tag {{FORGE_APISERVER_IMAGE}} .
+
+# Build the Cluster API provider image.
+image-capi-provider:
+    docker build --file capi-provider/Dockerfile --tag {{FORGE_CAPI_PROVIDER_IMAGE}} .
+
+# Build the host provider image.
+image-host-provider:
+    docker build --file host-provider/Dockerfile --tag {{FORGE_HOST_PROVIDER_IMAGE}} .
+
+# Build the host agent image.
+image-host-agent:
+    docker build --file host-agent/Dockerfile --tag {{FORGE_HOST_AGENT_IMAGE}} .
+
+# Build the CLI image.
+image-cli:
+    docker build --file cli/Dockerfile --tag {{FORGE_CLI_IMAGE}} .
+
+# Build the local runtime simulator image.
+image-runtime-sim:
+    docker build --file test/runtime-sim/Dockerfile --tag {{FORGE_RUNTIME_SIM_IMAGE}} .
+
+# Build the images installed into the underlay cluster.
+control-plane-images: image-controller image-apiserver image-capi-provider image-host-provider image-runtime-sim
+
+# Build every component image.
+images: control-plane-images image-host-agent image-cli
+
+# Backward-compatible alias for building every component image.
+image: images
 
 # Create the local underlay kind cluster.
 kind-up:
-    KIND_CLUSTER_NAME={{kind_cluster}} KIND_CONFIG={{kind_config}} bash scripts/kind-up.sh
+    KIND_CLUSTER_NAME={{kind_cluster}} KIND_CONFIG={{kind_config}} bash test/kind/up.sh
 
 # Install CAPI, Kamaji, and Forge in the current underlay cluster.
-kind-install: image
-    KIND_CLUSTER_NAME={{kind_cluster}} FORGE_IMAGE={{image}} FORGE_WORKLOAD_CLUSTER_BACKEND=capi bash scripts/kind-install.sh
+kind-install: control-plane-images
+    KIND_CLUSTER_NAME={{kind_cluster}} FORGE_WORKLOAD_CLUSTER_BACKEND=capi bash test/kind/install.sh
 
 # Install the fast underlay-only simulator backend.
-kind-install-local: image
-    KIND_CLUSTER_NAME={{kind_cluster}} FORGE_IMAGE={{image}} FORGE_WORKLOAD_CLUSTER_BACKEND=local bash scripts/kind-install.sh
+kind-install-local: control-plane-images
+    KIND_CLUSTER_NAME={{kind_cluster}} FORGE_WORKLOAD_CLUSTER_BACKEND=local bash test/kind/install.sh
 
 # Run the local end-to-end smoke test against an installed cluster.
 kind-smoke:
-    KIND_CLUSTER_NAME={{kind_cluster}} FORGE_IMAGE={{image}} bash scripts/kind-smoke.sh
+    KIND_CLUSTER_NAME={{kind_cluster}} bash test/kind/smoke.sh
 
 # Delete the local underlay kind cluster.
 kind-down:
-    KIND_CLUSTER_NAME={{kind_cluster}} bash scripts/kind-down.sh
+    KIND_CLUSTER_NAME={{kind_cluster}} bash test/kind/down.sh
 
 # Create, install, test, and clean up the local kind environment.
-test-kind: image
-    KIND_CLUSTER_NAME={{kind_cluster}} KIND_CONFIG={{kind_config}} FORGE_IMAGE={{image}} FORGE_WORKLOAD_CLUSTER_BACKEND=local bash scripts/test-kind.sh
+test-kind: control-plane-images
+    KIND_CLUSTER_NAME={{kind_cluster}} KIND_CONFIG={{kind_config}} FORGE_WORKLOAD_CLUSTER_BACKEND=local bash test/kind/suite.sh
 
 # Validate the enrollment playbook without connecting to a host.
 ansible-syntax:
@@ -114,8 +153,8 @@ ansible-syntax:
     ansible-playbook --syntax-check -i localhost, ansible/enroll.yml -e forge_enrollment_bundle_path=/tmp/forge-enrollment.json -e forge_agent_binary=/tmp/forge-host-agent -e forge_host_helper_binary=/tmp/forge-host-helper
 
 # Exercise the outbound mTLS agent and bare-metal lifecycle in an installed kind underlay.
-test-baremetal-sim: image
-    KIND_CLUSTER_NAME={{baremetal_kind_cluster}} KIND_CONFIG={{kind_config}} FORGE_IMAGE={{image}} bash scripts/test-baremetal-sim.sh
+test-baremetal-sim: control-plane-images
+    KIND_CLUSTER_NAME={{baremetal_kind_cluster}} KIND_CONFIG={{kind_config}} bash test/baremetal/suite.sh
 
 # Regenerate artifacts and fail if the working tree changes.
 verify-generated: generate

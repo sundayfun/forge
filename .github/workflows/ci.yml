@@ -41,7 +41,7 @@ jobs:
           go build -trimpath -o bin/forge-host-agent ./host-agent/cmd/forge-host-agent
           go build -trimpath -o bin/forge-host-helper ./host-agent/cmd/forge-host-helper
           go build -trimpath -o bin/forge ./cli/cmd/forge
-          go build -trimpath -o bin/forge-runtime-sim ./runtime-sim/cmd/forge-runtime-sim
+          go build -trimpath -o bin/forge-runtime-sim ./test/runtime-sim/cmd/forge-runtime-sim
 
       - name: Upload binaries
         uses: actions/upload-artifact@v7
@@ -49,6 +49,28 @@ jobs:
           name: forge-linux-amd64
           path: bin/
           retention-days: 7
+
+  images:
+    name: Build image (${{ matrix.component }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {component: controller, dockerfile: controller/Dockerfile, image: forge-controller:ci}
+          - {component: apiserver, dockerfile: apiserver/Dockerfile, image: forge-apiserver:ci}
+          - {component: capi-provider, dockerfile: capi-provider/Dockerfile, image: forge-capi-provider:ci}
+          - {component: host-provider, dockerfile: host-provider/Dockerfile, image: forge-host-provider:ci}
+          - {component: host-agent, dockerfile: host-agent/Dockerfile, image: forge-host-agent:ci}
+          - {component: cli, dockerfile: cli/Dockerfile, image: forge-cli:ci}
+          - {component: runtime-sim, dockerfile: test/runtime-sim/Dockerfile, image: forge-runtime-sim:ci}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+
+      - name: Build component image
+        run: docker build --file "${{ matrix.dockerfile }}" --tag "${{ matrix.image }}" .
 
   generated:
     name: Generated files
@@ -93,7 +115,7 @@ jobs:
       - name: Tidy modules
         shell: bash
         run: |
-          modules=(api apiserver capi-provider cli controller host-agent host-provider runtime-sim)
+          modules=(api apiserver capi-provider cli controller host-agent host-provider test/runtime-sim)
           for module in "${modules[@]}"; do
             (cd "${module}" && go mod tidy)
           done
