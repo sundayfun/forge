@@ -4,7 +4,7 @@ set -euo pipefail
 cluster_name="${KIND_CLUSTER_NAME:-forge-underlay}"
 created=0
 
-if ! kind get clusters | rg -qx "${cluster_name}"; then
+if ! kind get clusters | grep -Fxq "${cluster_name}"; then
   created=1
 fi
 

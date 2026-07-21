@@ -8,7 +8,7 @@
 - Ansible (`ansible-playbook`) and `sshpass` for password-authenticated
   bare-metal node initialization
 - Zellij
-- just, curl, jq, and ripgrep
+- just, curl, and jq
 
 The default underlay is `kind-forge-underlay`. Lima's `user-v2` gateway is used
 as the advertised CCP address for local overlay nodes.
@@ -85,7 +85,7 @@ Inspect the overlay pool from the underlay:
 kubectl -n forge-acme get workloadcluster,nodepool
 kubectl -n forge-acme get cluster,machinedeployment,machine
 kubectl -n forge-acme get forgecluster,forgemachine,hostprovision,hostendpoint
-limactl list | rg '^forge-'
+limactl list | grep '^forge-'
 ```
 
 Scale and delete through the API:
