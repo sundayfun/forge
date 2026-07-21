@@ -6,7 +6,7 @@ import (
 	"os"
 	"path/filepath"
 
-	agentv1 "github.com/sunday/forge/api/agent/v1alpha1"
+	agentv1 "github.com/sundayfun/forge/api/agent/v1alpha1"
 )
 
 type Identity struct {

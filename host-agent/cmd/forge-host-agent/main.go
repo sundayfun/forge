@@ -14,7 +14,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/sunday/forge/host-agent/internal/agent"
+	"github.com/sundayfun/forge/host-agent/internal/agent"
 )
 
 func main() {

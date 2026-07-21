@@ -10,7 +10,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/sunday/forge/host-agent/internal/operation"
+	"github.com/sundayfun/forge/host-agent/internal/operation"
 )
 
 func main() {

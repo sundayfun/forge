@@ -1,3 +1,3 @@
-module github.com/sunday/forge/runtime-sim
+module github.com/sundayfun/forge/runtime-sim
 
 go 1.26.5

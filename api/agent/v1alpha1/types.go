@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	forgev1alpha1 "github.com/sunday/forge/api/v1alpha1"
+	forgev1alpha1 "github.com/sundayfun/forge/api/v1alpha1"
 )
 
 const (

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	forgev1alpha1 "github.com/sunday/forge/api/v1alpha1"
+	forgev1alpha1 "github.com/sundayfun/forge/api/v1alpha1"
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"

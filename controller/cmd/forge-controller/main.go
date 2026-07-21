@@ -4,8 +4,8 @@ import (
 	"flag"
 	"os"
 
-	forgev1alpha1 "github.com/sunday/forge/api/v1alpha1"
-	"github.com/sunday/forge/controller/internal/controllers"
+	forgev1alpha1 "github.com/sundayfun/forge/api/v1alpha1"
+	"github.com/sundayfun/forge/controller/internal/controllers"
 	"k8s.io/apimachinery/pkg/runtime"
 	utilruntime "k8s.io/apimachinery/pkg/util/runtime"
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"

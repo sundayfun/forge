@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	forgev1alpha1 "github.com/sunday/forge/api/v1alpha1"
+	forgev1alpha1 "github.com/sundayfun/forge/api/v1alpha1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"

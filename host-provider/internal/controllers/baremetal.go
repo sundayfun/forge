@@ -9,9 +9,9 @@ import (
 	"strings"
 	"time"
 
-	agentv1 "github.com/sunday/forge/api/agent/v1alpha1"
-	forgev1alpha1 "github.com/sunday/forge/api/v1alpha1"
-	infrav1 "github.com/sunday/forge/capi-provider/api/v1alpha1"
+	agentv1 "github.com/sundayfun/forge/api/agent/v1alpha1"
+	forgev1alpha1 "github.com/sundayfun/forge/api/v1alpha1"
+	infrav1 "github.com/sundayfun/forge/capi-provider/api/v1alpha1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	apiMeta "k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/api/resource"

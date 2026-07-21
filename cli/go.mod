@@ -1,4 +1,4 @@
-module github.com/sunday/forge/cli
+module github.com/sundayfun/forge/cli
 
 go 1.26.5
 

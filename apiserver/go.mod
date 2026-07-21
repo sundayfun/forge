@@ -1,11 +1,11 @@
-module github.com/sunday/forge/apiserver
+module github.com/sundayfun/forge/apiserver
 
 go 1.26.5
 
 require (
 	github.com/go-chi/chi/v5 v5.2.5
-	github.com/sunday/forge/api v0.0.0
-	github.com/sunday/forge/capi-provider v0.0.0
+	github.com/sundayfun/forge/api v0.0.0
+	github.com/sundayfun/forge/capi-provider v0.0.0
 	k8s.io/api v0.36.1
 	k8s.io/apimachinery v0.36.1
 	k8s.io/client-go v0.36.1
@@ -63,6 +63,6 @@ require (
 	sigs.k8s.io/yaml v1.6.0 // indirect
 )
 
-replace github.com/sunday/forge/api => ../api
+replace github.com/sundayfun/forge/api => ../api
 
-replace github.com/sunday/forge/capi-provider => ../capi-provider
+replace github.com/sundayfun/forge/capi-provider => ../capi-provider

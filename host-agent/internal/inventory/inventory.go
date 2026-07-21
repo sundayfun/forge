@@ -12,8 +12,8 @@ import (
 	"strconv"
 	"strings"
 
-	agentv1 "github.com/sunday/forge/api/agent/v1alpha1"
-	forgev1alpha1 "github.com/sunday/forge/api/v1alpha1"
+	agentv1 "github.com/sundayfun/forge/api/agent/v1alpha1"
+	forgev1alpha1 "github.com/sundayfun/forge/api/v1alpha1"
 )
 
 func Collect(ctx context.Context) agentv1.Inventory {

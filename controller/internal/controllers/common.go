@@ -6,7 +6,7 @@ import (
 	"os"
 	"strings"
 
-	forgev1alpha1 "github.com/sunday/forge/api/v1alpha1"
+	forgev1alpha1 "github.com/sundayfun/forge/api/v1alpha1"
 	apimeta "k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"

@@ -5,8 +5,8 @@ import (
 	"errors"
 	"testing"
 
-	infrav1 "github.com/sunday/forge/capi-provider/api/v1alpha1"
-	"github.com/sunday/forge/host-provider/internal/driver"
+	infrav1 "github.com/sundayfun/forge/capi-provider/api/v1alpha1"
+	"github.com/sundayfun/forge/host-provider/internal/driver"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"

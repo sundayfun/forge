@@ -1,10 +1,10 @@
-module github.com/sunday/forge/host-provider
+module github.com/sundayfun/forge/host-provider
 
 go 1.26.5
 
 require (
-	github.com/sunday/forge/api v0.0.0
-	github.com/sunday/forge/capi-provider v0.0.0
+	github.com/sundayfun/forge/api v0.0.0
+	github.com/sundayfun/forge/capi-provider v0.0.0
 	k8s.io/api v0.36.1
 	k8s.io/apimachinery v0.36.1
 	k8s.io/client-go v0.36.1
@@ -65,6 +65,6 @@ require (
 	sigs.k8s.io/structured-merge-diff/v6 v6.3.2 // indirect
 )
 
-replace github.com/sunday/forge/capi-provider => ../capi-provider
+replace github.com/sundayfun/forge/capi-provider => ../capi-provider
 
-replace github.com/sunday/forge/api => ../api
+replace github.com/sundayfun/forge/api => ../api

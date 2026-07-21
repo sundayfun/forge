@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/sunday/forge/cli/internal/command"
+	"github.com/sundayfun/forge/cli/internal/command"
 )
 
 func main() {

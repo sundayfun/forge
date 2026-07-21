@@ -1,4 +1,4 @@
-module github.com/sunday/forge/api
+module github.com/sundayfun/forge/api
 
 go 1.26.5
 

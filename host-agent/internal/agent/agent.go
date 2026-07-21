@@ -20,11 +20,11 @@ import (
 	"sync"
 	"time"
 
-	agentv1 "github.com/sunday/forge/api/agent/v1alpha1"
-	forgev1alpha1 "github.com/sunday/forge/api/v1alpha1"
-	"github.com/sunday/forge/host-agent/internal/inventory"
-	"github.com/sunday/forge/host-agent/internal/operation"
-	"github.com/sunday/forge/host-agent/internal/state"
+	agentv1 "github.com/sundayfun/forge/api/agent/v1alpha1"
+	forgev1alpha1 "github.com/sundayfun/forge/api/v1alpha1"
+	"github.com/sundayfun/forge/host-agent/internal/inventory"
+	"github.com/sundayfun/forge/host-agent/internal/operation"
+	"github.com/sundayfun/forge/host-agent/internal/state"
 )
 
 var Version = "dev"

@@ -3,8 +3,8 @@ package state
 import (
 	"testing"
 
-	agentv1 "github.com/sunday/forge/api/agent/v1alpha1"
-	forgev1alpha1 "github.com/sunday/forge/api/v1alpha1"
+	agentv1 "github.com/sundayfun/forge/api/agent/v1alpha1"
+	forgev1alpha1 "github.com/sundayfun/forge/api/v1alpha1"
 )
 
 func TestOperationJournalSurvivesRestart(t *testing.T) {

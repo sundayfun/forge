@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	infrav1 "github.com/sunday/forge/capi-provider/api/v1alpha1"
+	infrav1 "github.com/sundayfun/forge/capi-provider/api/v1alpha1"
 )
 
 func TestRenderCloudConfigAcceptsCAPITemplateHeader(t *testing.T) {

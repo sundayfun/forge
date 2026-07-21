@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	agentv1 "github.com/sunday/forge/api/agent/v1alpha1"
+	agentv1 "github.com/sundayfun/forge/api/agent/v1alpha1"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"

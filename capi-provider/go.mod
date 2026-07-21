@@ -1,4 +1,4 @@
-module github.com/sunday/forge/capi-provider
+module github.com/sundayfun/forge/capi-provider
 
 go 1.26.5
 

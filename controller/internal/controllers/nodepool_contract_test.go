@@ -3,7 +3,7 @@ package controllers
 import (
 	"testing"
 
-	forgev1alpha1 "github.com/sunday/forge/api/v1alpha1"
+	forgev1alpha1 "github.com/sundayfun/forge/api/v1alpha1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 )

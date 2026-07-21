@@ -1,9 +1,9 @@
-module github.com/sunday/forge/host-agent
+module github.com/sundayfun/forge/host-agent
 
 go 1.26.5
 
 require (
-	github.com/sunday/forge/api v0.0.0
+	github.com/sundayfun/forge/api v0.0.0
 	sigs.k8s.io/yaml v1.6.0
 )
 
@@ -27,4 +27,4 @@ require (
 	sigs.k8s.io/structured-merge-diff/v6 v6.3.2 // indirect
 )
 
-replace github.com/sunday/forge/api => ../api
+replace github.com/sundayfun/forge/api => ../api
