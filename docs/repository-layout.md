@@ -8,7 +8,7 @@ tests and their fixtures live under `test/`.
 forge/
 |-- .github/
 |   `-- workflows/          GitHub Actions build, lint, and test workflows
-|-- ansible/                Bare-metal host enrollment automation
+|-- ansible/                Bare-metal enrollment and runtime-only automation
 |-- api/                    Forge Kubernetes API types and generated code
 |-- apiserver/              REST API server module and image
 |-- capi-provider/          Forge Cluster API provider module and image
@@ -18,7 +18,7 @@ forge/
 |   `-- default/            Default Kubernetes installation manifests
 |-- controller/             Forge reconciler module and image
 |-- docs/                   Design and development documentation
-|-- hack/                   Code-generation support files
+|-- hack/                   Code generation and pinned runtime-bundle tooling
 |-- host-agent/             Provisioned-host agent, helper, and image
 |-- host-provider/          Host lifecycle provider, endpoint relay, and image
 |-- local/                  Workstation development layouts and commands
@@ -32,6 +32,11 @@ forge/
 |-- go.work                 Go workspace module list
 `-- justfile                Build, test, generation, and local-development tasks
 ```
+
+The bare-metal entry points are `ansible/enroll.yml` for complete agent
+enrollment and `ansible/runtime-upgrade.yml` for an independent runtime canary.
+`hack/build-baremetal-runtime-bundle.sh` downloads verified upstream artifacts
+and produces the architecture-specific bundle consumed by both playbooks.
 
 ## Go module convention
 

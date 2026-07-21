@@ -29,6 +29,8 @@ func (r *GPUNodeReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 		setCondition(&node.Status.Conditions, node.Generation, forgev1alpha1.ConditionReady, metav1.ConditionFalse, "AwaitingHeartbeat", "waiting for the enrolled host agent to report inventory")
 	case time.Since(node.Status.LastHeartbeatTime.Time) > time.Minute:
 		setCondition(&node.Status.Conditions, node.Generation, forgev1alpha1.ConditionReady, metav1.ConditionFalse, "AgentOffline", "host agent heartbeat is stale")
+	case node.Status.Phase == forgev1alpha1.NodePhaseQuarantined:
+		setCondition(&node.Status.Conditions, node.Generation, forgev1alpha1.ConditionReady, metav1.ConditionFalse, "Quarantined", "node requires operator repair before reuse")
 	case !validGPUNodeInventory(node):
 		if node.Status.Assignment == nil {
 			node.Status.Phase = forgev1alpha1.NodePhasePending

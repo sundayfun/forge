@@ -1,0 +1,8 @@
+---
+forge_runtime_version: 2.3.3-2
+forge_runtime_release_dir: "/opt/forge/runtime/releases/{{ forge_runtime_version }}"
+forge_runtime_current_dir: /opt/forge/runtime/current
+forge_nvidia_library_dir: "{{ forge_runtime_current_dir }}/nvidia/usr/lib64"
+forge_allow_runtime_takeover: false
+forge_regenerate_machine_id: false
+forge_enable_host_agent: true

@@ -5,10 +5,10 @@
 - Go 1.26+
 - Docker, kind, kubectl, and Helm
 - Lima (`limactl`)
-- Ansible (`ansible-playbook`) and `sshpass` for password-authenticated
-  bare-metal node initialization
+- `uvx` for the pinned enrollment Ansible wrapper and `sshpass` for
+  password-authenticated bare-metal node initialization
 - Zellij
-- just, curl, and jq
+- just, curl, jq, and `bsdtar` (libarchive)
 
 The default underlay is `kind-forge-underlay`. Lima's `user-v2` gateway is used
 as the advertised CCP address for local overlay nodes.
@@ -67,7 +67,7 @@ go run ./cli/cmd/forge tenant create acme \
   --training-gpus 2 --inference-gpus 2
 
 go run ./cli/cmd/forge cluster create acme training \
-  --purpose training --kubernetes-version v1.36.1
+  --purpose training --kubernetes-version v1.36.2
 
 go run ./cli/cmd/forge nodepool create acme training gpu-workers \
   --replicas 1 --cpus 4 --memory 8Gi --disk 30Gi \
@@ -141,8 +141,11 @@ release, and reassignment without changing the retained underlay:
 just test-baremetal-sim
 ```
 
-For a systemd-based Linux NVIDIA host, build the agent assets, register the
-operator address, and initialize the host using its SSH username and password:
+For a supported systemd-based Linux NVIDIA host, build the agent and
+checksum-pinned runtime assets, register the operator address, and initialize
+the host using its SSH username and password. Forge normally uses cgroup v2,
+but it also supports the explicitly deprecated Kubernetes 1.36 cgroup-v1
+compatibility path for legacy hosts that cannot be reimaged yet:
 
 ```bash
 just baremetal-agent-assets
@@ -152,11 +155,41 @@ forge node init gpu-01 --ssh-username admin
 
 `node init` prompts for the SSH password without echoing it and uses the same
 password for `sudo`. For automation, pass one newline-terminated password on
-standard input with `--ssh-password-stdin`. The password and enrollment bundle
-exist only in mode-`0600` files inside a temporary mode-`0700` directory; they
-are never sent to the Forge API as node data or placed in Ansible process
-arguments. Use `--agent-binary` and `--helper-binary` when the target's Linux
+standard input with `--ssh-password-stdin`. To use an existing OpenSSH config,
+key, or agent instead, pass `--ssh-existing-auth`; for example,
+`forge node init gpu-01 --ssh-username root --ssh-existing-auth`. The password
+and enrollment bundle exist only in mode-`0600` files inside a temporary
+mode-`0700` directory; they are never sent to the Forge API as node data or
+placed in Ansible process arguments. Use `--agent-binary`, `--helper-binary`,
+and `--runtime-bundle` when selecting non-default or independently mirrored
+assets. Set `FORGE_BAREMETAL_AGENT_ARCH=arm64` before the build when the target
 architecture differs from the workstation default.
+
+The runtime bundle installs Forge-owned, versioned binaries under
+`/opt/forge/runtime`, with containerd exposed on the standard
+`/run/containerd/containerd.sock`. It currently pins containerd 2.3.3 LTS,
+runc 1.5.1, CNI plugins 1.9.1, cri-tools 1.36.0, and NVIDIA Container Toolkit
+1.19.1. Kubernetes 1.36 nodes on cgroup v1 use the explicit compatibility flag.
+Enrollment requires `--allow-runtime-takeover` for an empty active Docker
+daemon and rejects Docker containers, an already joined kubelet, or populated
+containerd namespaces instead of replacing a live runtime. Only pass
+`--regenerate-machine-id` for an inspected clone whose machine identity must be
+replaced; it is not a routine enrollment option.
+
+To canary the runtime independently of the Forge API and kubelet join, use the
+runtime-only playbook. It installs and validates CRI but deliberately does not
+install kubelet or enroll the host agent:
+
+```bash
+hack/ansible-playbook \
+  -i gpu-01, ansible/runtime-upgrade.yml \
+  -e forge_host_helper_binary="$PWD/bin/forge-host-helper-linux-amd64" \
+  -e forge_runtime_bundle="$PWD/bin/forge-baremetal-runtime-2.3.3-2-linux-amd64.tar.gz" \
+  -e forge_allow_runtime_takeover=true
+```
+
+See [bare-metal runtime](bare-metal-runtime.md) for host preflight rules,
+verified legacy-host compatibility, validation commands, and rollout policy.
 
 The lower-level `forge node enrollment create` command and
 `ansible/enroll.yml` remain available for operators that manage their own

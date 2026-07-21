@@ -346,7 +346,7 @@ func version(cluster *forgev1alpha1.WorkloadCluster) string {
 	if cluster.Spec.KubernetesVersion != "" {
 		return strings.TrimPrefix(cluster.Spec.KubernetesVersion, "v")
 	}
-	return "1.36.1"
+	return "1.36.2"
 }
 func podCIDR(cluster *forgev1alpha1.WorkloadCluster) string {
 	if cluster.Spec.Network.PodCIDR != "" {

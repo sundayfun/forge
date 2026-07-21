@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"net"
 	"os"
@@ -20,7 +21,33 @@ func Collect(ctx context.Context) agentv1.Inventory {
 	return agentv1.Inventory{
 		CPU: cpuInventory(), Memory: memoryInventory(), Disks: diskInventory(ctx),
 		OS: osInventory(ctx), Addresses: addresses(), NVIDIAGPU: nvidiaInventory(ctx),
+		MachineID: machineID("/etc/machine-id"), Runtime: runtimeInventory("/opt/forge/runtime/current/manifest.json", "/sys/fs/cgroup/cgroup.controllers"),
 	}
+}
+
+func machineID(path string) string {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(raw))
+}
+
+func runtimeInventory(manifestPath, cgroupControllersPath string) forgev1alpha1.NodeRuntimeInventory {
+	inventory := forgev1alpha1.NodeRuntimeInventory{CgroupMode: "v1"}
+	if _, err := os.Stat(cgroupControllersPath); err == nil {
+		inventory.CgroupMode = "v2"
+	}
+	raw, err := os.ReadFile(manifestPath)
+	if err == nil {
+		_ = json.Unmarshal(raw, &inventory)
+		if _, err := os.Stat(cgroupControllersPath); err == nil {
+			inventory.CgroupMode = "v2"
+		} else {
+			inventory.CgroupMode = "v1"
+		}
+	}
+	return inventory
 }
 
 func cpuInventory() forgev1alpha1.NodeCPUInventory {

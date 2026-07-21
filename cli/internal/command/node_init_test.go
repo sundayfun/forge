@@ -2,7 +2,9 @@ package command
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -17,6 +19,7 @@ func TestInitializeNodeUsesPasswordAuthenticatedSSHWithoutLeakingPasswordInArgum
 	playbook := writeTestAsset(t, assetDir, "enroll.yml")
 	agent := writeTestAsset(t, assetDir, "forge-host-agent")
 	helper := writeTestAsset(t, assetDir, "forge-host-helper")
+	runtimeBundle := writeTestRuntimeBundle(t, assetDir, "forge-runtime.tar.gz")
 
 	requests := 0
 	httpClient := &http.Client{Timeout: time.Second, Transport: roundTripFunc(func(request *http.Request) (*http.Response, error) {
@@ -80,11 +83,17 @@ func TestInitializeNodeUsesPasswordAuthenticatedSSHWithoutLeakingPasswordInArgum
 		assertMode(t, bundlePath, 0o600)
 		assertMode(t, strings.TrimPrefix(args[4], "@"), 0o600)
 		assertMode(t, args[1], 0o600)
+		if got := variables["forge_runtime_bundle"]; got != runtimeBundle {
+			t.Fatalf("forge_runtime_bundle = %#v, want %q", got, runtimeBundle)
+		}
+		if variables["forge_allow_runtime_takeover"] != true || variables["forge_regenerate_machine_id"] != true {
+			t.Fatalf("runtime takeover variables were not forwarded: %#v", variables)
+		}
 		return nil
 	}
 
 	err := initializeNode(context.Background(), cfg, "gpu-01", nodeInitOptions{
-		Username: "ubuntu", Playbook: playbook, AgentBinary: agent, HelperBinary: helper, AnsibleCommand: "ansible-playbook-test",
+		Username: "ubuntu", Playbook: playbook, AgentBinary: agent, HelperBinary: helper, RuntimeBundle: runtimeBundle, AnsibleCommand: "ansible-playbook-test", AllowTakeover: true, RegenerateID: true,
 	}, password, run)
 	if err != nil {
 		t.Fatal(err)
@@ -94,6 +103,59 @@ func TestInitializeNodeUsesPasswordAuthenticatedSSHWithoutLeakingPasswordInArgum
 	}
 	if _, err := os.Stat(privateDir); !os.IsNotExist(err) {
 		t.Fatalf("private temporary directory was not removed: %v", err)
+	}
+}
+
+func TestInitializeNodeUsesExistingSSHAuthenticationWithoutPasswordVariables(t *testing.T) {
+	assetDir := t.TempDir()
+	playbook := writeTestAsset(t, assetDir, "enroll.yml")
+	agent := writeTestAsset(t, assetDir, "forge-host-agent")
+	helper := writeTestAsset(t, assetDir, "forge-host-helper")
+	runtimeBundle := writeTestRuntimeBundle(t, assetDir, "forge-runtime.tar.gz")
+
+	httpClient := &http.Client{Timeout: time.Second, Transport: roundTripFunc(func(request *http.Request) (*http.Response, error) {
+		switch request.URL.Path {
+		case "/v1/gpu-nodes/gpu-01":
+			return jsonResponse(http.StatusOK, `{"spec":{"address":"siu.gpu01"}}`), nil
+		case "/v1/gpu-nodes/gpu-01/enrollments":
+			return jsonResponse(http.StatusCreated, `{"bootstrapToken":"enrollment-secret"}`), nil
+		default:
+			t.Fatalf("unexpected request: %s %s", request.Method, request.URL.Path)
+			return nil, nil
+		}
+	})}
+	cfg := &clientConfig{API: "https://forge.invalid", client: httpClient}
+	run := func(_ context.Context, _ string, args []string) error {
+		var inventory struct {
+			All struct {
+				Hosts map[string]struct {
+					Address string `json:"ansible_host"`
+				} `json:"hosts"`
+			} `json:"all"`
+		}
+		readJSONFile(t, args[1], &inventory)
+		if got := inventory.All.Hosts["forge-target"].Address; got != "siu.gpu01" {
+			t.Fatalf("inventory address = %q", got)
+		}
+		var variables map[string]any
+		readJSONFile(t, strings.TrimPrefix(args[4], "@"), &variables)
+		if variables["ansible_user"] != "root" {
+			t.Fatalf("ansible_user = %#v", variables["ansible_user"])
+		}
+		if _, exists := variables["ansible_password"]; exists {
+			t.Fatal("existing SSH authentication unexpectedly wrote ansible_password")
+		}
+		if _, exists := variables["ansible_become_password"]; exists {
+			t.Fatal("existing SSH authentication unexpectedly wrote ansible_become_password")
+		}
+		return nil
+	}
+
+	err := initializeNode(context.Background(), cfg, "gpu-01", nodeInitOptions{
+		Username: "root", ExistingSSHAuth: true, Playbook: playbook, AgentBinary: agent, HelperBinary: helper, RuntimeBundle: runtimeBundle, AnsibleCommand: "ansible-playbook-test",
+	}, "", run)
+	if err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -121,10 +183,34 @@ func TestSplitSSHAddress(t *testing.T) {
 	}
 }
 
+func TestVerifyRuntimeBundleRejectsChecksumMismatch(t *testing.T) {
+	path := writeTestRuntimeBundle(t, t.TempDir(), "runtime.tar.gz")
+	if err := os.WriteFile(path, []byte("tampered"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := verifyRuntimeBundle(path); err == nil || !strings.Contains(err.Error(), "does not match") {
+		t.Fatalf("tampered runtime bundle returned %v", err)
+	}
+}
+
 func writeTestAsset(t *testing.T, dir, name string) string {
 	t.Helper()
 	path := filepath.Join(dir, name)
 	if err := os.WriteFile(path, []byte("test"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func writeTestRuntimeBundle(t *testing.T, dir, name string) string {
+	t.Helper()
+	path := writeTestAsset(t, dir, name)
+	contents, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	digest := sha256.Sum256(contents)
+	if err := os.WriteFile(path+".sha256", []byte(fmt.Sprintf("%x\n", digest)), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	return path

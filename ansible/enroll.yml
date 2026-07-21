@@ -2,7 +2,7 @@
 - name: Enroll a Forge bare-metal GPU host
   hosts: all
   become: true
-  gather_facts: true
+  gather_facts: false
   vars:
     forge_enrollment: "{{ lookup('file', forge_enrollment_bundle_path) | from_json }}"
   pre_tasks:
@@ -12,11 +12,38 @@
           - forge_enrollment_bundle_path is defined
           - forge_agent_binary is defined
           - forge_host_helper_binary is defined
+          - forge_runtime_bundle is defined
           - forge_enrollment.kind == 'HostEnrollment'
           - forge_enrollment.nodeName | length > 0
           - forge_enrollment.bootstrapToken | length > 0
-        fail_msg: Set forge_enrollment_bundle_path, forge_agent_binary, and forge_host_helper_binary.
+        fail_msg: Set forge_enrollment_bundle_path, forge_agent_binary, forge_host_helper_binary, and forge_runtime_bundle.
       no_log: true
+
+    - name: Detect the host cgroup mode before Python-based Ansible modules
+      ansible.builtin.raw: >-
+        if test -f /sys/fs/cgroup/cgroup.controllers;
+        then echo cgroup-v2;
+        else echo cgroup-v1-compatibility;
+        fi
+      changed_when: false
+
+    - name: Detect a usable target Python version
+      ansible.builtin.raw: >-
+        python3 -c 'import sys; print("%d.%d" % sys.version_info[:2]); raise SystemExit(0 if sys.version_info >= (3, 6) else 1)' ||
+        { echo 'Forge enrollment requires Python 3.6 or newer on the target host.' >&2; exit 43; }
+      changed_when: false
+      register: forge_target_python
+
+    - name: Require a controller compatible with legacy target Python
+      ansible.builtin.assert:
+        that:
+          - >-
+            (forge_target_python.stdout | trim) not in ['3.6', '3.7'] or
+            ((ansible_version.major | int) == 2 and (ansible_version.minor | int) == 16)
+        fail_msg: Target Python is older than 3.8; invoke enrollment through hack/ansible-playbook, which pins the compatible ansible-core 2.16.14 bootstrap controller.
+
+    - name: Gather supported host facts
+      ansible.builtin.setup:
   roles:
     - forge_host_agent
   post_tasks:

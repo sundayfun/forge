@@ -70,12 +70,14 @@ type RenewRequest struct {
 }
 
 type Inventory struct {
-	CPU       forgev1alpha1.NodeCPUInventory    `json:"cpu"`
-	Memory    string                            `json:"memory"`
-	Disks     []forgev1alpha1.NodeDiskInventory `json:"disks,omitempty"`
-	OS        forgev1alpha1.NodeOSInventory     `json:"os"`
-	Addresses []forgev1alpha1.NodeAddress       `json:"addresses,omitempty"`
-	NVIDIAGPU forgev1alpha1.NVIDIAInventory     `json:"nvidiaGPU"`
+	CPU       forgev1alpha1.NodeCPUInventory     `json:"cpu"`
+	Memory    string                             `json:"memory"`
+	Disks     []forgev1alpha1.NodeDiskInventory  `json:"disks,omitempty"`
+	OS        forgev1alpha1.NodeOSInventory      `json:"os"`
+	Addresses []forgev1alpha1.NodeAddress        `json:"addresses,omitempty"`
+	NVIDIAGPU forgev1alpha1.NVIDIAInventory      `json:"nvidiaGPU"`
+	MachineID string                             `json:"machineID,omitempty"`
+	Runtime   forgev1alpha1.NodeRuntimeInventory `json:"runtime,omitempty"`
 }
 
 type OperationReport struct {

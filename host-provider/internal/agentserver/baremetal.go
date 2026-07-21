@@ -18,6 +18,7 @@ import (
 	"github.com/sundayfun/forge/host-provider/internal/pki"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	apiMeta "k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -139,9 +140,19 @@ func (s *BareMetalServer) sync(w http.ResponseWriter, r *http.Request) {
 	node.Status.OS = body.Inventory.OS
 	node.Status.Addresses = append([]forgev1alpha1.NodeAddress(nil), body.Inventory.Addresses...)
 	node.Status.NVIDIAGPU = body.Inventory.NVIDIAGPU
+	node.Status.MachineID = body.Inventory.MachineID
+	node.Status.Runtime = body.Inventory.Runtime
 	node.Status.AgentVersion = body.AgentVersion
 	node.Status.LastHeartbeatTime = &now
-	if node.Status.Assignment == nil && (node.Status.Phase == "" || node.Status.Phase == forgev1alpha1.NodePhasePending) {
+	duplicateMachineID, err := s.hasDuplicateMachineID(r.Context(), node.Name, body.Inventory.MachineID)
+	if err != nil {
+		http.Error(w, "validate node identity", http.StatusInternalServerError)
+		return
+	}
+	if duplicateMachineID {
+		node.Status.Phase = forgev1alpha1.NodePhaseQuarantined
+		apiMeta.SetStatusCondition(&node.Status.Conditions, metav1.Condition{Type: forgev1alpha1.ConditionReady, Status: metav1.ConditionFalse, Reason: "DuplicateMachineID", Message: "another GPUNode reports the same /etc/machine-id; cleanly re-enroll one clone with --regenerate-machine-id", ObservedGeneration: node.Generation})
+	} else if node.Status.Assignment == nil && (node.Status.Phase == "" || node.Status.Phase == forgev1alpha1.NodePhasePending) {
 		if validInventory(body.Inventory) {
 			node.Status.Phase = forgev1alpha1.NodePhaseFree
 		}
@@ -174,6 +185,23 @@ func (s *BareMetalServer) sync(w http.ResponseWriter, r *http.Request) {
 	writeAgentJSON(w, http.StatusOK, response)
 }
 
+func (s *BareMetalServer) hasDuplicateMachineID(ctx context.Context, nodeName, machineID string) (bool, error) {
+	if strings.TrimSpace(machineID) == "" {
+		return false, nil
+	}
+	nodes := &forgev1alpha1.GPUNodeList{}
+	if err := s.Client.List(ctx, nodes); err != nil {
+		return false, err
+	}
+	for i := range nodes.Items {
+		other := &nodes.Items[i]
+		if other.Name != nodeName && other.Status.MachineID == machineID {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
 func (s *BareMetalServer) authenticatedNode(w http.ResponseWriter, r *http.Request) (*forgev1alpha1.GPUNode, bool) {
 	if r.Method != http.MethodPost || r.TLS == nil || len(r.TLS.VerifiedChains) == 0 || len(r.TLS.VerifiedChains[0]) == 0 {
 		http.Error(w, "client certificate required", http.StatusUnauthorized)
@@ -195,7 +223,7 @@ func (s *BareMetalServer) authenticatedNode(w http.ResponseWriter, r *http.Reque
 }
 
 func validInventory(inventory agentv1.Inventory) bool {
-	return inventory.CPU.Cores > 0 && inventory.Memory != "" && len(inventory.Disks) > 0 && strings.HasPrefix(inventory.OS.Version, "24.04") && inventory.NVIDIAGPU.Count > 0 && inventory.NVIDIAGPU.Model != "" && int(inventory.NVIDIAGPU.Count) <= len(inventory.NVIDIAGPU.UUIDs)
+	return inventory.CPU.Cores > 0 && inventory.Memory != "" && len(inventory.Disks) > 0 && inventory.OS.Name != "" && inventory.NVIDIAGPU.Count > 0 && inventory.NVIDIAGPU.Model != "" && int(inventory.NVIDIAGPU.Count) <= len(inventory.NVIDIAGPU.UUIDs)
 }
 
 func decodeAgent(w http.ResponseWriter, r *http.Request, out any) bool {
