@@ -20,7 +20,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 )
 
-const modelDeploymentFinalizer = "forge.sunday.io/workload-model"
+const modelDeploymentFinalizer = "forge.sunday.fun/workload-model"
 
 type ModelDeploymentReconciler struct {
 	client.Client
@@ -129,7 +129,7 @@ func (r *ModelDeploymentReconciler) ensureBackendObject(ctx context.Context, tar
 	}
 	backend.SetName(model.Name)
 	backend.SetNamespace(namespace)
-	backend.SetLabels(map[string]string{LabelManagedBy: ManagedByForge, "forge.sunday.io/profile": profile.Name})
+	backend.SetLabels(map[string]string{LabelManagedBy: ManagedByForge, "forge.sunday.fun/profile": profile.Name})
 	if ownerReference {
 		backend.SetOwnerReferences([]metav1.OwnerReference{*metav1.NewControllerRef(model, forgev1alpha1.GroupVersion.WithKind("ModelDeployment"))})
 	}
@@ -231,7 +231,7 @@ func (r *ModelDeploymentReconciler) ensureLocalLLMDTopology(ctx context.Context,
 	pool.SetName(model.Name)
 	pool.SetNamespace(namespace)
 	if err := target.Get(ctx, client.ObjectKeyFromObject(pool), pool); apierrors.IsNotFound(err) {
-		pool.SetLabels(map[string]string{LabelManagedBy: ManagedByForge, "forge.sunday.io/local-simulated": "true"})
+		pool.SetLabels(map[string]string{LabelManagedBy: ManagedByForge, "forge.sunday.fun/local-simulated": "true"})
 		if ownerReference {
 			pool.SetOwnerReferences([]metav1.OwnerReference{*metav1.NewControllerRef(model, forgev1alpha1.GroupVersion.WithKind("ModelDeployment"))})
 		}
@@ -247,7 +247,7 @@ func (r *ModelDeploymentReconciler) ensureLocalLLMDTopology(ctx context.Context,
 	route.SetName(model.Name)
 	route.SetNamespace(namespace)
 	if err := target.Get(ctx, client.ObjectKeyFromObject(route), route); apierrors.IsNotFound(err) {
-		route.SetLabels(map[string]string{LabelManagedBy: ManagedByForge, "forge.sunday.io/local-simulated": "true"})
+		route.SetLabels(map[string]string{LabelManagedBy: ManagedByForge, "forge.sunday.fun/local-simulated": "true"})
 		if ownerReference {
 			route.SetOwnerReferences([]metav1.OwnerReference{*metav1.NewControllerRef(model, forgev1alpha1.GroupVersion.WithKind("ModelDeployment"))})
 		}

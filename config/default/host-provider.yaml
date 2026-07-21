@@ -15,7 +15,7 @@ rules:
 - apiGroups: ["coordination.k8s.io"]
   resources: ["leases"]
   verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
-- apiGroups: ["forge.sunday.io"]
+- apiGroups: ["forge.sunday.fun"]
   resources: ["gpunodes", "gpunodes/status", "hostclasses", "workloadclusters"]
   verbs: ["get", "list", "watch", "update", "patch"]
 - apiGroups: ["infrastructure.cluster.x-k8s.io"]

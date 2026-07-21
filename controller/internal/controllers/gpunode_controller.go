@@ -2,7 +2,6 @@ package controllers
 
 import (
 	"context"
-	"strings"
 	"time"
 
 	forgev1alpha1 "github.com/sundayfun/forge/api/v1alpha1"
@@ -34,7 +33,7 @@ func (r *GPUNodeReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 		if node.Status.Assignment == nil {
 			node.Status.Phase = forgev1alpha1.NodePhasePending
 		}
-		setCondition(&node.Status.Conditions, node.Generation, forgev1alpha1.ConditionReady, metav1.ConditionFalse, "InvalidInventory", "Ubuntu 24.04 CPU, memory, disk, and NVIDIA GPU inventory is required")
+		setCondition(&node.Status.Conditions, node.Generation, forgev1alpha1.ConditionReady, metav1.ConditionFalse, "InvalidInventory", "Linux CPU, memory, disk, and NVIDIA GPU inventory is required")
 	default:
 		if node.Status.Phase == forgev1alpha1.NodePhasePending && node.Status.Assignment == nil {
 			node.Status.Phase = forgev1alpha1.NodePhaseFree
@@ -48,7 +47,7 @@ func (r *GPUNodeReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 }
 
 func validGPUNodeInventory(node *forgev1alpha1.GPUNode) bool {
-	return node.Status.CPU.Cores > 0 && node.Status.Memory != "" && len(node.Status.Disks) > 0 && strings.HasPrefix(node.Status.OS.Version, "24.04") && node.Status.NVIDIAGPU.Count > 0 && node.Status.NVIDIAGPU.Model != "" && int(node.Status.NVIDIAGPU.Count) <= len(node.Status.NVIDIAGPU.UUIDs)
+	return node.Status.CPU.Cores > 0 && node.Status.Memory != "" && len(node.Status.Disks) > 0 && node.Status.OS.Name != "" && node.Status.NVIDIAGPU.Count > 0 && node.Status.NVIDIAGPU.Model != "" && int(node.Status.NVIDIAGPU.Count) <= len(node.Status.NVIDIAGPU.UUIDs)
 }
 
 func nodeEnabled(node *forgev1alpha1.GPUNode) bool {

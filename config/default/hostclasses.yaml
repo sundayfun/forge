@@ -1,11 +1,11 @@
-apiVersion: forge.sunday.io/v1alpha1
+apiVersion: forge.sunday.fun/v1alpha1
 kind: HostClass
 metadata:
   name: lima
 spec:
   driver: Lima
 ---
-apiVersion: forge.sunday.io/v1alpha1
+apiVersion: forge.sunday.fun/v1alpha1
 kind: HostClass
 metadata:
   name: baremetal-nvidia

@@ -1,21 +1,19 @@
 ---
-- name: Require the supported Ubuntu baseline
+- name: Require a supported Linux service manager
   ansible.builtin.assert:
     that:
-      - ansible_distribution == 'Ubuntu'
-      - ansible_distribution_version is version('24.04', '>=')
-      - ansible_distribution_version is version('24.10', '<')
-    fail_msg: Forge bare-metal enrollment supports Ubuntu 24.04 only.
+      - ansible_system == 'Linux'
+      - ansible_service_mgr == 'systemd'
+    fail_msg: Forge bare-metal enrollment requires Linux with systemd.
 
 - name: Validate visible NVIDIA GPU inventory
   ansible.builtin.command: nvidia-smi -L
   changed_when: false
 
 - name: Ensure sudo is available for the typed lifecycle helper
-  ansible.builtin.apt:
+  ansible.builtin.package:
     name: sudo
     state: present
-    update_cache: true
 
 - name: Create the Forge agent group
   ansible.builtin.group:
@@ -27,7 +25,7 @@
     name: forge-agent
     group: forge-agent
     system: true
-    shell: /usr/sbin/nologin
+    shell: /bin/false
     home: /var/lib/forge-agent
     create_home: false
 
@@ -75,7 +73,7 @@
     owner: root
     group: root
     mode: '0440'
-    validate: /usr/sbin/visudo -cf %s
+    validate: visudo -cf %s
 
 - name: Install the host agent systemd unit
   ansible.builtin.template:

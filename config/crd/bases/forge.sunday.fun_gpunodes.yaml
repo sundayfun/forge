@@ -4,17 +4,17 @@ kind: CustomResourceDefinition
 metadata:
   annotations:
     controller-gen.kubebuilder.io/version: v0.21.0
-  name: nodepools.forge.sunday.io
+  name: gpunodes.forge.sunday.fun
 spec:
-  group: forge.sunday.io
+  group: forge.sunday.fun
   names:
-    kind: NodePool
-    listKind: NodePoolList
-    plural: nodepools
+    kind: GPUNode
+    listKind: GPUNodeList
+    plural: gpunodes
     shortNames:
-    - np
-    singular: nodepool
-  scope: Namespaced
+    - gpunode
+    singular: gpunode
+  scope: Cluster
   versions:
   - name: v1alpha1
     schema:
@@ -39,111 +39,96 @@ spec:
             type: object
           spec:
             properties:
-              clusterRef:
+              address:
+                description: Address is the operator-supplied management address used
+                  during enrollment.
                 minLength: 1
                 type: string
-              gpu:
-                properties:
-                  count:
-                    description: Count is the minimum number of NVIDIA GPUs required
-                      on each host.
-                    format: int32
-                    minimum: 0
-                    type: integer
-                  model:
-                    description: Model is an exact NVIDIA product match. Empty matches
-                      any NVIDIA product.
-                    type: string
-                  simulated:
-                    type: boolean
+              enabled:
+                default: true
+                description: Enabled controls whether the node is eligible for a new
+                  assignment.
+                type: boolean
+              placementLabels:
+                additionalProperties:
+                  type: string
+                description: PlacementLabels are matched against HostClass and NodePool
+                  selectors.
                 type: object
-              hostClassRef:
-                minLength: 1
-                type: string
-              replicas:
-                format: int32
-                minimum: 0
-                type: integer
-              resources:
-                properties:
-                  architecture:
-                    default: native
-                    enum:
-                    - amd64
-                    - arm64
-                    - native
-                    type: string
-                  cpus:
-                    default: 2
-                    description: CPUs is the minimum number of logical CPUs required
-                      on each host.
-                    format: int32
-                    minimum: 1
-                    type: integer
-                  disk:
-                    default: 20Gi
-                    description: Disk is the minimum aggregate disk capacity required
-                      on each host.
-                    type: string
-                  memory:
-                    default: 4Gi
-                    description: Memory is the minimum memory capacity required on
-                      each host.
-                    type: string
-                type: object
-              selector:
-                description: Selector is combined with the referenced HostClass inventory
-                  selector.
-                properties:
-                  matchExpressions:
-                    description: matchExpressions is a list of label selector requirements.
-                      The requirements are ANDed.
-                    items:
-                      description: |-
-                        A label selector requirement is a selector that contains values, a key, and an operator that
-                        relates the key and values.
-                      properties:
-                        key:
-                          description: key is the label key that the selector applies
-                            to.
-                          type: string
-                        operator:
-                          description: |-
-                            operator represents a key's relationship to a set of values.
-                            Valid operators are In, NotIn, Exists and DoesNotExist.
-                          type: string
-                        values:
-                          description: |-
-                            values is an array of string values. If the operator is In or NotIn,
-                            the values array must be non-empty. If the operator is Exists or DoesNotExist,
-                            the values array must be empty. This array is replaced during a strategic
-                            merge patch.
-                          items:
-                            type: string
-                          type: array
-                          x-kubernetes-list-type: atomic
-                      required:
-                      - key
-                      - operator
-                      type: object
-                    type: array
-                    x-kubernetes-list-type: atomic
-                  matchLabels:
-                    additionalProperties:
-                      type: string
-                    description: |-
-                      matchLabels is a map of {key,value} pairs. A single {key,value} in the matchLabels
-                      map is equivalent to an element of matchExpressions, whose key field is "key", the
-                      operator is "In", and the values array contains only "value". The requirements are ANDed.
-                    type: object
-                type: object
-                x-kubernetes-map-type: atomic
             required:
-            - clusterRef
-            - hostClassRef
+            - address
             type: object
           status:
             properties:
+              activeOperation:
+                properties:
+                  id:
+                    type: string
+                  lastUpdatedTime:
+                    format: date-time
+                    type: string
+                  message:
+                    type: string
+                  startedAt:
+                    format: date-time
+                    type: string
+                  state:
+                    enum:
+                    - Pending
+                    - Running
+                    - Succeeded
+                    - Failed
+                    type: string
+                  type:
+                    enum:
+                    - Prepare
+                    - Join
+                    - Cleanup
+                    type: string
+                required:
+                - id
+                - state
+                - type
+                type: object
+              addresses:
+                items:
+                  properties:
+                    address:
+                      type: string
+                    type:
+                      type: string
+                  required:
+                  - address
+                  - type
+                  type: object
+                type: array
+              agentVersion:
+                type: string
+              assignment:
+                properties:
+                  clusterName:
+                    type: string
+                  hostProvisionRef:
+                    type: string
+                  hostProvisionUID:
+                    type: string
+                  namespace:
+                    type: string
+                  nodePoolName:
+                    type: string
+                  purpose:
+                    enum:
+                    - Training
+                    - Inference
+                    type: string
+                required:
+                - clusterName
+                - hostProvisionRef
+                - hostProvisionUID
+                - namespace
+                - nodePoolName
+                - purpose
+                type: object
               conditions:
                 items:
                   description: Condition contains details for one aspect of the current
@@ -200,41 +185,73 @@ spec:
                   - type
                   type: object
                 type: array
-              machineDeploymentRef:
-                type: string
-              nodes:
+              cpu:
+                properties:
+                  architecture:
+                    type: string
+                  cores:
+                    format: int32
+                    minimum: 0
+                    type: integer
+                  model:
+                    type: string
+                type: object
+              disks:
                 items:
                   properties:
-                    addresses:
-                      items:
-                        type: string
-                      type: array
-                    hostProvisionRef:
+                    capacity:
                       type: string
                     name:
                       type: string
-                    providerID:
-                      type: string
+                    rotational:
+                      type: boolean
+                  required:
+                  - capacity
+                  - name
                   type: object
                 type: array
+              lastHeartbeatTime:
+                format: date-time
+                type: string
+              memory:
+                type: string
+              nvidiaGPU:
+                properties:
+                  count:
+                    format: int32
+                    minimum: 0
+                    type: integer
+                  model:
+                    type: string
+                  uuids:
+                    items:
+                      type: string
+                    type: array
+                type: object
               observedGeneration:
                 format: int64
                 type: integer
+              os:
+                properties:
+                  kernel:
+                    type: string
+                  name:
+                    type: string
+                  version:
+                    type: string
+                type: object
               phase:
                 enum:
                 - Pending
-                - Progressing
+                - Free
+                - Reserved
+                - Preparing
+                - Joining
                 - Ready
-                - Succeeded
-                - Failed
-                - Deleting
+                - Draining
+                - Cleaning
+                - Quarantined
                 type: string
-              readyReplicas:
-                format: int32
-                type: integer
-              replicas:
-                format: int32
-                type: integer
             type: object
         type: object
     served: true

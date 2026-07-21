@@ -4,16 +4,16 @@ kind: CustomResourceDefinition
 metadata:
   annotations:
     controller-gen.kubebuilder.io/version: v0.21.0
-  name: inferenceprofiles.forge.sunday.io
+  name: tenants.forge.sunday.fun
 spec:
-  group: forge.sunday.io
+  group: forge.sunday.fun
   names:
-    kind: InferenceProfile
-    listKind: InferenceProfileList
-    plural: inferenceprofiles
+    kind: Tenant
+    listKind: TenantList
+    plural: tenants
     shortNames:
-    - iprofile
-    singular: inferenceprofile
+    - ftenant
+    singular: tenant
   scope: Cluster
   versions:
   - name: v1alpha1
@@ -39,29 +39,16 @@ spec:
             type: object
           spec:
             properties:
-              engine:
-                enum:
-                - KServe
-                - LLMD
-                type: string
-              gpusPerReplica:
+              inferenceGPUQuota:
                 format: int32
-                minimum: 1
+                minimum: 0
                 type: integer
-              image:
+              namespace:
                 type: string
-              localSimulation:
-                type: boolean
-              runtime:
-                type: string
-              tensorParallelism:
+              trainingGPUQuota:
                 format: int32
-                minimum: 1
+                minimum: 0
                 type: integer
-            required:
-            - engine
-            - image
-            - runtime
             type: object
           status:
             properties:
@@ -121,18 +108,11 @@ spec:
                   - type
                   type: object
                 type: array
+              namespace:
+                type: string
               observedGeneration:
                 format: int64
                 type: integer
-              phase:
-                enum:
-                - Pending
-                - Progressing
-                - Ready
-                - Succeeded
-                - Failed
-                - Deleting
-                type: string
             type: object
         type: object
     served: true

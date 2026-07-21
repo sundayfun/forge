@@ -11,12 +11,12 @@ import (
 )
 
 const (
-	APIVersion = "agent.forge.sunday.io/v1alpha1"
+	APIVersion = "agent.forge.sunday.fun/v1alpha1"
 
 	EnrollmentKind        = "HostEnrollment"
 	PKISecretName         = "forge-host-agent-pki"
-	EnrollmentSecretType  = "forge.sunday.io/host-enrollment"
-	ForceDetachAnnotation = "forge.sunday.io/force-detach"
+	EnrollmentSecretType  = "forge.sunday.fun/host-enrollment"
+	ForceDetachAnnotation = "forge.sunday.fun/force-detach"
 )
 
 const (
@@ -35,7 +35,7 @@ func EnrollmentSecretName(nodeUID string) string {
 }
 
 func NodeURI(nodeUID string) string {
-	return fmt.Sprintf("spiffe://forge.sunday.io/gpu-node/%s", nodeUID)
+	return fmt.Sprintf("spiffe://forge.sunday.fun/gpu-node/%s", nodeUID)
 }
 
 // EnrollmentBundle is written once by the Forge CLI and consumed by the

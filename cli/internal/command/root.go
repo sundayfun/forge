@@ -72,7 +72,7 @@ func nodeCommand(cfg *clientConfig) *cobra.Command {
 		return cfg.request(http.MethodPost, fmt.Sprintf("/v1/gpu-nodes/%s/force-detach", args[0]), map[string]bool{"acknowledgeUnsafeReuse": true})
 	}}
 	forceDetach.Flags().BoolVar(&acknowledge, "acknowledge-unsafe-reuse", false, "acknowledge that the node will remain quarantined")
-	cmd.AddCommand(register, enrollment, forceDetach, getCommand(cfg, "list", "/v1/gpu-nodes"), getNamedCommand(cfg, "get NAME", "/v1/gpu-nodes/%s"))
+	cmd.AddCommand(register, newNodeInitCommand(cfg), enrollment, forceDetach, getCommand(cfg, "list", "/v1/gpu-nodes"), getNamedCommand(cfg, "get NAME", "/v1/gpu-nodes/%s"))
 	return cmd
 }
 

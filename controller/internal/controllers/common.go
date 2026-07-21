@@ -13,8 +13,8 @@ import (
 )
 
 const (
-	LabelTenant          = "forge.sunday.io/tenant"
-	LabelWorkloadCluster = "forge.sunday.io/workload-cluster"
+	LabelTenant          = "forge.sunday.fun/tenant"
+	LabelWorkloadCluster = "forge.sunday.fun/workload-cluster"
 	LabelManagedBy       = "app.kubernetes.io/managed-by"
 	ManagedByForge       = "forge"
 	DefaultRuntimeImage  = "forge:dev"

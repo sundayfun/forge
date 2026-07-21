@@ -4,17 +4,17 @@ kind: CustomResourceDefinition
 metadata:
   annotations:
     controller-gen.kubebuilder.io/version: v0.21.0
-  name: tenants.forge.sunday.io
+  name: workloadclusters.forge.sunday.fun
 spec:
-  group: forge.sunday.io
+  group: forge.sunday.fun
   names:
-    kind: Tenant
-    listKind: TenantList
-    plural: tenants
+    kind: WorkloadCluster
+    listKind: WorkloadClusterList
+    plural: workloadclusters
     shortNames:
-    - ftenant
-    singular: tenant
-  scope: Cluster
+    - wcluster
+    singular: workloadcluster
+  scope: Namespaced
   versions:
   - name: v1alpha1
     schema:
@@ -39,19 +39,54 @@ spec:
             type: object
           spec:
             properties:
-              inferenceGPUQuota:
-                format: int32
-                minimum: 0
-                type: integer
-              namespace:
+              addons:
+                properties:
+                  cni:
+                    default: Flannel
+                    enum:
+                    - Flannel
+                    type: string
+                  runtimeProfile:
+                    default: LocalSim
+                    enum:
+                    - LocalSim
+                    type: string
+                type: object
+              artifactStoreRef:
                 type: string
-              trainingGPUQuota:
-                format: int32
-                minimum: 0
-                type: integer
+              kubernetesVersion:
+                default: v1.36.1
+                pattern: ^v[0-9]+\.[0-9]+\.[0-9]+$
+                type: string
+                x-kubernetes-validations:
+                - message: kubernetesVersion is immutable
+                  rule: self == oldSelf
+              network:
+                properties:
+                  podCIDR:
+                    default: 10.244.0.0/16
+                    type: string
+                  serviceCIDR:
+                    default: 10.96.0.0/12
+                    type: string
+                type: object
+              purpose:
+                enum:
+                - Training
+                - Inference
+                type: string
+              tenantRef:
+                type: string
+            required:
+            - purpose
+            - tenantRef
             type: object
           status:
             properties:
+              capiClusterRef:
+                type: string
+              ccpEndpoint:
+                type: string
               conditions:
                 items:
                   description: Condition contains details for one aspect of the current
@@ -108,10 +143,24 @@ spec:
                   - type
                   type: object
                 type: array
-              namespace:
+              kubeconfigSecretRef:
                 type: string
               observedGeneration:
                 format: int64
+                type: integer
+              phase:
+                enum:
+                - Pending
+                - Progressing
+                - Ready
+                - Succeeded
+                - Failed
+                - Deleting
+                type: string
+              provider:
+                type: string
+              readyNodes:
+                format: int32
                 type: integer
             type: object
         type: object

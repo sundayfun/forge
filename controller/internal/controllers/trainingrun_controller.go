@@ -19,7 +19,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 )
 
-const trainingRunFinalizer = "forge.sunday.io/workload-training"
+const trainingRunFinalizer = "forge.sunday.fun/workload-training"
 
 type TrainingRunReconciler struct {
 	client.Client

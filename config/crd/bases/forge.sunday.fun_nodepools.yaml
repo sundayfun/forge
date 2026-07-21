@@ -4,16 +4,16 @@ kind: CustomResourceDefinition
 metadata:
   annotations:
     controller-gen.kubebuilder.io/version: v0.21.0
-  name: modeldeployments.forge.sunday.io
+  name: nodepools.forge.sunday.fun
 spec:
-  group: forge.sunday.io
+  group: forge.sunday.fun
   names:
-    kind: ModelDeployment
-    listKind: ModelDeploymentList
-    plural: modeldeployments
+    kind: NodePool
+    listKind: NodePoolList
+    plural: nodepools
     shortNames:
-    - model
-    singular: modeldeployment
+    - np
+    singular: nodepool
   scope: Namespaced
   versions:
   - name: v1alpha1
@@ -42,23 +42,108 @@ spec:
               clusterRef:
                 minLength: 1
                 type: string
-              modelURI:
-                type: string
-              profileRef:
+              gpu:
+                properties:
+                  count:
+                    description: Count is the minimum number of NVIDIA GPUs required
+                      on each host.
+                    format: int32
+                    minimum: 0
+                    type: integer
+                  model:
+                    description: Model is an exact NVIDIA product match. Empty matches
+                      any NVIDIA product.
+                    type: string
+                  simulated:
+                    type: boolean
+                type: object
+              hostClassRef:
+                minLength: 1
                 type: string
               replicas:
                 format: int32
-                minimum: 1
+                minimum: 0
                 type: integer
+              resources:
+                properties:
+                  architecture:
+                    default: native
+                    enum:
+                    - amd64
+                    - arm64
+                    - native
+                    type: string
+                  cpus:
+                    default: 2
+                    description: CPUs is the minimum number of logical CPUs required
+                      on each host.
+                    format: int32
+                    minimum: 1
+                    type: integer
+                  disk:
+                    default: 20Gi
+                    description: Disk is the minimum aggregate disk capacity required
+                      on each host.
+                    type: string
+                  memory:
+                    default: 4Gi
+                    description: Memory is the minimum memory capacity required on
+                      each host.
+                    type: string
+                type: object
+              selector:
+                description: Selector is combined with the referenced HostClass inventory
+                  selector.
+                properties:
+                  matchExpressions:
+                    description: matchExpressions is a list of label selector requirements.
+                      The requirements are ANDed.
+                    items:
+                      description: |-
+                        A label selector requirement is a selector that contains values, a key, and an operator that
+                        relates the key and values.
+                      properties:
+                        key:
+                          description: key is the label key that the selector applies
+                            to.
+                          type: string
+                        operator:
+                          description: |-
+                            operator represents a key's relationship to a set of values.
+                            Valid operators are In, NotIn, Exists and DoesNotExist.
+                          type: string
+                        values:
+                          description: |-
+                            values is an array of string values. If the operator is In or NotIn,
+                            the values array must be non-empty. If the operator is Exists or DoesNotExist,
+                            the values array must be empty. This array is replaced during a strategic
+                            merge patch.
+                          items:
+                            type: string
+                          type: array
+                          x-kubernetes-list-type: atomic
+                      required:
+                      - key
+                      - operator
+                      type: object
+                    type: array
+                    x-kubernetes-list-type: atomic
+                  matchLabels:
+                    additionalProperties:
+                      type: string
+                    description: |-
+                      matchLabels is a map of {key,value} pairs. A single {key,value} in the matchLabels
+                      map is equivalent to an element of matchExpressions, whose key field is "key", the
+                      operator is "In", and the values array contains only "value". The requirements are ANDed.
+                    type: object
+                type: object
+                x-kubernetes-map-type: atomic
             required:
             - clusterRef
-            - modelURI
-            - profileRef
+            - hostClassRef
             type: object
           status:
             properties:
-              backendRef:
-                type: string
               conditions:
                 items:
                   description: Condition contains details for one aspect of the current
@@ -115,6 +200,23 @@ spec:
                   - type
                   type: object
                 type: array
+              machineDeploymentRef:
+                type: string
+              nodes:
+                items:
+                  properties:
+                    addresses:
+                      items:
+                        type: string
+                      type: array
+                    hostProvisionRef:
+                      type: string
+                    name:
+                      type: string
+                    providerID:
+                      type: string
+                  type: object
+                type: array
               observedGeneration:
                 format: int64
                 type: integer
@@ -130,8 +232,9 @@ spec:
               readyReplicas:
                 format: int32
                 type: integer
-              url:
-                type: string
+              replicas:
+                format: int32
+                type: integer
             type: object
         type: object
     served: true

@@ -17,7 +17,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 )
 
-const nodePoolFinalizer = "forge.sunday.io/node-pool"
+const nodePoolFinalizer = "forge.sunday.fun/node-pool"
 
 type NodePoolReconciler struct {
 	client.Client
@@ -95,8 +95,8 @@ func forgeMachineTemplateSpec(pool *forgev1alpha1.NodePool, cluster *forgev1alph
 	return map[string]any{"template": map[string]any{
 		"metadata": map[string]any{"labels": map[string]any{
 			LabelWorkloadCluster:        pool.Spec.ClusterRef,
-			"forge.sunday.io/node-pool": pool.Name,
-			"forge.sunday.io/purpose":   string(cluster.Spec.Purpose),
+			"forge.sunday.fun/node-pool": pool.Name,
+			"forge.sunday.fun/purpose":   string(cluster.Spec.Purpose),
 		}},
 		"spec": map[string]any{
 			"hostClassRef": pool.Spec.HostClassRef,
@@ -120,14 +120,53 @@ func (r *NodePoolReconciler) ensureBootstrapTemplate(ctx context.Context, pool *
 		k8sVersion = "1.36.1"
 	}
 	minor := strings.Join(strings.Split(k8sVersion, ".")[:2], ".")
-	commands := []any{"swapoff -a", "install -m 0755 -d /etc/apt/keyrings", fmt.Sprintf("curl -fsSL https://pkgs.k8s.io/core:/stable:/v%s/deb/Release.key | gpg --dearmor -o /etc/apt/keyrings/kubernetes-apt-keyring.gpg", minor), fmt.Sprintf("echo 'deb [signed-by=/etc/apt/keyrings/kubernetes-apt-keyring.gpg] https://pkgs.k8s.io/core:/stable:/v%s/deb/ /' > /etc/apt/sources.list.d/kubernetes.list", minor), "apt-get update", "DEBIAN_FRONTEND=noninteractive apt-get install -y kubelet kubeadm", "apt-mark hold kubelet kubeadm", "systemctl enable kubelet"}
+	commands := []any{"swapoff -a", kubernetesInstallCommand(minor), "systemctl enable kubelet"}
 	obj.Object["spec"] = map[string]any{"template": map[string]any{"spec": map[string]any{"preKubeadmCommands": commands, "joinConfiguration": map[string]any{"nodeRegistration": map[string]any{"criSocket": "unix:///run/containerd/containerd.sock", "kubeletExtraArgs": []any{map[string]any{"name": "provider-id", "value": "{{ forge_provider_id }}"}}}}}}}
 	return r.createOnly(ctx, obj)
 }
 
+func kubernetesInstallCommand(minor string) string {
+	return fmt.Sprintf(`set -eu
+if command -v apt-get >/dev/null 2>&1; then
+  export DEBIAN_FRONTEND=noninteractive
+  apt-get update
+  apt-get install -y curl gpg
+  install -m 0755 -d /etc/apt/keyrings
+  curl -fsSL https://pkgs.k8s.io/core:/stable:/v%[1]s/deb/Release.key | gpg --dearmor --yes -o /etc/apt/keyrings/kubernetes-apt-keyring.gpg
+  echo 'deb [signed-by=/etc/apt/keyrings/kubernetes-apt-keyring.gpg] https://pkgs.k8s.io/core:/stable:/v%[1]s/deb/ /' > /etc/apt/sources.list.d/kubernetes.list
+  apt-get update
+  apt-get install -y kubelet kubeadm
+  apt-mark hold kubelet kubeadm
+elif command -v dnf >/dev/null 2>&1 || command -v yum >/dev/null 2>&1; then
+  manager=dnf
+  command -v dnf >/dev/null 2>&1 || manager=yum
+  cat > /etc/yum.repos.d/kubernetes.repo <<'EOF'
+[kubernetes]
+name=Kubernetes
+baseurl=https://pkgs.k8s.io/core:/stable:/v%[1]s/rpm/
+enabled=1
+gpgcheck=1
+gpgkey=https://pkgs.k8s.io/core:/stable:/v%[1]s/rpm/repodata/repomd.xml.key
+EOF
+  "$manager" install -y kubelet kubeadm
+elif command -v zypper >/dev/null 2>&1; then
+  rpm --import https://pkgs.k8s.io/core:/stable:/v%[1]s/rpm/repodata/repomd.xml.key
+  zypper --non-interactive addrepo --refresh https://pkgs.k8s.io/core:/stable:/v%[1]s/rpm/ kubernetes || true
+  zypper --non-interactive --gpg-auto-import-keys refresh
+  zypper --non-interactive install kubelet kubeadm
+elif command -v pacman >/dev/null 2>&1; then
+  pacman -Sy --noconfirm kubelet kubeadm
+elif command -v apk >/dev/null 2>&1; then
+  apk add kubelet kubeadm
+else
+  echo 'no supported package manager found for kubelet and kubeadm' >&2
+  exit 1
+fi`, minor)
+}
+
 func (r *NodePoolReconciler) ensureMachineDeployment(ctx context.Context, pool *forgev1alpha1.NodePool, cluster *forgev1alpha1.WorkloadCluster) error {
 	obj := poolObject("cluster.x-k8s.io", "v1beta2", "MachineDeployment", pool, cluster)
-	labels := map[string]any{"cluster.x-k8s.io/cluster-name": cluster.Name, LabelWorkloadCluster: cluster.Name, "forge.sunday.io/node-pool": pool.Name, "forge.sunday.io/purpose": string(cluster.Spec.Purpose)}
+	labels := map[string]any{"cluster.x-k8s.io/cluster-name": cluster.Name, LabelWorkloadCluster: cluster.Name, "forge.sunday.fun/node-pool": pool.Name, "forge.sunday.fun/purpose": string(cluster.Spec.Purpose)}
 	obj.Object["spec"] = map[string]any{"clusterName": cluster.Name, "replicas": int64(pool.Spec.Replicas), "selector": map[string]any{"matchLabels": labels}, "template": map[string]any{"metadata": map[string]any{"labels": labels}, "spec": map[string]any{"clusterName": cluster.Name, "version": versionWithV(cluster), "bootstrap": map[string]any{"configRef": capiReference("bootstrap.cluster.x-k8s.io", "KubeadmConfigTemplate", pool.Name)}, "infrastructureRef": capiReference("infrastructure.cluster.x-k8s.io", "ForgeMachineTemplate", pool.Name)}}}
 	current := &unstructured.Unstructured{}
 	current.SetGroupVersionKind(obj.GroupVersionKind())
@@ -180,7 +219,7 @@ func (r *NodePoolReconciler) refreshStatus(ctx context.Context, pool *forgev1alp
 func (r *NodePoolReconciler) machineStatuses(ctx context.Context, pool *forgev1alpha1.NodePool) ([]forgev1alpha1.NodePoolNodeStatus, error) {
 	list := &unstructured.UnstructuredList{}
 	list.SetGroupVersionKind(schema.GroupVersionKind{Group: "cluster.x-k8s.io", Version: "v1beta2", Kind: "MachineList"})
-	if err := r.List(ctx, list, client.InNamespace(pool.Namespace), client.MatchingLabels{"forge.sunday.io/node-pool": pool.Name}); err != nil {
+	if err := r.List(ctx, list, client.InNamespace(pool.Namespace), client.MatchingLabels{"forge.sunday.fun/node-pool": pool.Name}); err != nil {
 		return nil, err
 	}
 	out := make([]forgev1alpha1.NodePoolNodeStatus, 0, len(list.Items))
@@ -262,7 +301,7 @@ func poolObject(group, version, kind string, pool *forgev1alpha1.NodePool, clust
 	obj.SetGroupVersionKind(schema.GroupVersionKind{Group: group, Version: version, Kind: kind})
 	obj.SetNamespace(pool.Namespace)
 	obj.SetName(pool.Name)
-	obj.SetLabels(map[string]string{LabelManagedBy: ManagedByForge, LabelWorkloadCluster: cluster.Name, "cluster.x-k8s.io/cluster-name": cluster.Name, "forge.sunday.io/node-pool": pool.Name})
+	obj.SetLabels(map[string]string{LabelManagedBy: ManagedByForge, LabelWorkloadCluster: cluster.Name, "cluster.x-k8s.io/cluster-name": cluster.Name, "forge.sunday.fun/node-pool": pool.Name})
 	return obj
 }
 func cpu(pool *forgev1alpha1.NodePool) int32 {

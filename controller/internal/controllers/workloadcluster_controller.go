@@ -21,7 +21,7 @@ import (
 )
 
 const (
-	workloadClusterFinalizer = "forge.sunday.io/workload-cluster"
+	workloadClusterFinalizer = "forge.sunday.fun/workload-cluster"
 	workstationEndpointHost  = "192.168.104.2"
 )
 

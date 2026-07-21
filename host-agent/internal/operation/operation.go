@@ -55,18 +55,57 @@ func prepare(ctx context.Context) error {
 	if err := run(ctx, "sysctl", "--system"); err != nil {
 		return err
 	}
-	if _, err := exec.LookPath("containerd"); err != nil {
-		if err := run(ctx, "apt-get", "update"); err != nil {
-			return fmt.Errorf("install containerd prerequisites")
-		}
-		if err := run(ctx, "apt-get", "install", "-y", "containerd"); err != nil {
-			return fmt.Errorf("install containerd")
-		}
+	if err := ensureContainerd(ctx); err != nil {
+		return err
 	}
 	if err := run(ctx, "systemctl", "enable", "--now", "containerd"); err != nil {
 		return fmt.Errorf("containerd is not healthy")
 	}
 	return nil
+}
+
+type commandSpec struct {
+	Name string
+	Args []string
+}
+
+func ensureContainerd(ctx context.Context) error {
+	if _, err := exec.LookPath("containerd"); err == nil {
+		return nil
+	}
+	commands, err := containerdInstallCommands(exec.LookPath)
+	if err != nil {
+		return err
+	}
+	for _, command := range commands {
+		if err := run(ctx, command.Name, command.Args...); err != nil {
+			return fmt.Errorf("install containerd with %s: %w", command.Name, err)
+		}
+	}
+	return nil
+}
+
+func containerdInstallCommands(lookPath func(string) (string, error)) ([]commandSpec, error) {
+	installers := []struct {
+		manager  string
+		commands []commandSpec
+	}{
+		{manager: "apt-get", commands: []commandSpec{
+			{Name: "apt-get", Args: []string{"update"}},
+			{Name: "apt-get", Args: []string{"install", "-y", "containerd"}},
+		}},
+		{manager: "dnf", commands: []commandSpec{{Name: "dnf", Args: []string{"install", "-y", "containerd"}}}},
+		{manager: "yum", commands: []commandSpec{{Name: "yum", Args: []string{"install", "-y", "containerd"}}}},
+		{manager: "zypper", commands: []commandSpec{{Name: "zypper", Args: []string{"--non-interactive", "install", "containerd"}}}},
+		{manager: "pacman", commands: []commandSpec{{Name: "pacman", Args: []string{"-Sy", "--noconfirm", "containerd"}}}},
+		{manager: "apk", commands: []commandSpec{{Name: "apk", Args: []string{"add", "containerd"}}}},
+	}
+	for _, installer := range installers {
+		if _, err := lookPath(installer.manager); err == nil {
+			return installer.commands, nil
+		}
+	}
+	return nil, fmt.Errorf("containerd is not installed and no supported package manager was found")
 }
 
 func join(ctx context.Context, desired agentv1.DesiredOperation) error {

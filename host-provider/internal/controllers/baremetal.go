@@ -171,9 +171,9 @@ func (r *BareMetalHostProvisionReconciler) selectAndClaim(ctx context.Context, p
 		node.Status.Phase = forgev1alpha1.NodePhaseReserved
 		node.Status.Assignment = &forgev1alpha1.NodeAssignment{
 			Namespace: provision.Namespace, ClusterName: provision.Spec.ClusterName,
-			NodePoolName:     provision.Labels["forge.sunday.io/node-pool"],
+			NodePoolName:     provision.Labels["forge.sunday.fun/node-pool"],
 			HostProvisionRef: provision.Name, HostProvisionUID: string(provision.UID),
-			Purpose: forgev1alpha1.ClusterPurpose(provision.Labels["forge.sunday.io/purpose"]),
+			Purpose: forgev1alpha1.ClusterPurpose(provision.Labels["forge.sunday.fun/purpose"]),
 		}
 		if err := r.Status().Update(ctx, node); err != nil {
 			if apierrors.IsConflict(err) {

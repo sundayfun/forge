@@ -30,7 +30,7 @@ rules:
 - apiGroups: ["batch"]
   resources: ["jobs", "jobs/status"]
   verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
-- apiGroups: ["forge.sunday.io"]
+- apiGroups: ["forge.sunday.fun"]
   resources: ["*"]
   verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
 - apiGroups: ["trainer.kubeflow.org", "serving.kserve.io", "inference.networking.k8s.io", "gateway.networking.k8s.io", "kamaji.clastix.io", "cluster.x-k8s.io", "bootstrap.cluster.x-k8s.io", "controlplane.cluster.x-k8s.io", "infrastructure.cluster.x-k8s.io"]

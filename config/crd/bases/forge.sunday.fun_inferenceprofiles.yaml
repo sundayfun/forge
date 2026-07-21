@@ -4,17 +4,17 @@ kind: CustomResourceDefinition
 metadata:
   annotations:
     controller-gen.kubebuilder.io/version: v0.21.0
-  name: workloadclusters.forge.sunday.io
+  name: inferenceprofiles.forge.sunday.fun
 spec:
-  group: forge.sunday.io
+  group: forge.sunday.fun
   names:
-    kind: WorkloadCluster
-    listKind: WorkloadClusterList
-    plural: workloadclusters
+    kind: InferenceProfile
+    listKind: InferenceProfileList
+    plural: inferenceprofiles
     shortNames:
-    - wcluster
-    singular: workloadcluster
-  scope: Namespaced
+    - iprofile
+    singular: inferenceprofile
+  scope: Cluster
   versions:
   - name: v1alpha1
     schema:
@@ -39,54 +39,32 @@ spec:
             type: object
           spec:
             properties:
-              addons:
-                properties:
-                  cni:
-                    default: Flannel
-                    enum:
-                    - Flannel
-                    type: string
-                  runtimeProfile:
-                    default: LocalSim
-                    enum:
-                    - LocalSim
-                    type: string
-                type: object
-              artifactStoreRef:
-                type: string
-              kubernetesVersion:
-                default: v1.36.1
-                pattern: ^v[0-9]+\.[0-9]+\.[0-9]+$
-                type: string
-                x-kubernetes-validations:
-                - message: kubernetesVersion is immutable
-                  rule: self == oldSelf
-              network:
-                properties:
-                  podCIDR:
-                    default: 10.244.0.0/16
-                    type: string
-                  serviceCIDR:
-                    default: 10.96.0.0/12
-                    type: string
-                type: object
-              purpose:
+              engine:
                 enum:
-                - Training
-                - Inference
+                - KServe
+                - LLMD
                 type: string
-              tenantRef:
+              gpusPerReplica:
+                format: int32
+                minimum: 1
+                type: integer
+              image:
                 type: string
+              localSimulation:
+                type: boolean
+              runtime:
+                type: string
+              tensorParallelism:
+                format: int32
+                minimum: 1
+                type: integer
             required:
-            - purpose
-            - tenantRef
+            - engine
+            - image
+            - runtime
             type: object
           status:
             properties:
-              capiClusterRef:
-                type: string
-              ccpEndpoint:
-                type: string
               conditions:
                 items:
                   description: Condition contains details for one aspect of the current
@@ -143,8 +121,6 @@ spec:
                   - type
                   type: object
                 type: array
-              kubeconfigSecretRef:
-                type: string
               observedGeneration:
                 format: int64
                 type: integer
@@ -157,11 +133,6 @@ spec:
                 - Failed
                 - Deleting
                 type: string
-              provider:
-                type: string
-              readyNodes:
-                format: int32
-                type: integer
             type: object
         type: object
     served: true

@@ -1,12 +1,33 @@
 package controllers
 
 import (
+	"os/exec"
+	"strings"
 	"testing"
 
 	forgev1alpha1 "github.com/sundayfun/forge/api/v1alpha1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 )
+
+func TestKubernetesInstallCommandSupportsCommonLinuxPackageManagers(t *testing.T) {
+	command := kubernetesInstallCommand("1.36")
+	for _, expected := range []string{
+		"command -v apt-get", "command -v dnf", "command -v yum",
+		"command -v zypper", "command -v pacman", "command -v apk",
+		"https://pkgs.k8s.io/core:/stable:/v1.36/deb/",
+		"https://pkgs.k8s.io/core:/stable:/v1.36/rpm/",
+	} {
+		if !strings.Contains(command, expected) {
+			t.Fatalf("Kubernetes install command does not contain %q:\n%s", expected, command)
+		}
+	}
+	syntax := exec.Command("bash", "-n")
+	syntax.Stdin = strings.NewReader(command)
+	if output, err := syntax.CombinedOutput(); err != nil {
+		t.Fatalf("Kubernetes install command is not valid shell: %v\n%s", err, output)
+	}
+}
 
 func TestForgeMachineTemplateCarriesPlacementContract(t *testing.T) {
 	pool := &forgev1alpha1.NodePool{Spec: forgev1alpha1.NodePoolSpec{

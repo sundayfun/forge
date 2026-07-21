@@ -7,6 +7,12 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 )
 
+func TestAPIGroup(t *testing.T) {
+	if Group != "forge.sunday.fun" {
+		t.Fatalf("Group = %q, want forge.sunday.fun", Group)
+	}
+}
+
 func TestPhaseOneResourcesAreRegistered(t *testing.T) {
 	scheme := runtime.NewScheme()
 	if err := AddToScheme(scheme); err != nil {

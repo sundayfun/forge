@@ -36,7 +36,7 @@ func main() {
 		Metrics:                metricsserver.Options{BindAddress: metricsAddr},
 		HealthProbeBindAddress: probeAddr,
 		LeaderElection:         leaderElect,
-		LeaderElectionID:       "controller.forge.sunday.io",
+		LeaderElectionID:       "controller.forge.sunday.fun",
 	})
 	if err != nil {
 		ctrl.Log.Error(err, "create manager")

@@ -90,15 +90,15 @@ echo "installing Forge"
 kubectl apply -f config/crd/bases
 
 crds=(
-  tenants.forge.sunday.io
-  gpunodes.forge.sunday.io
-  hostclasses.forge.sunday.io
-  workloadclusters.forge.sunday.io
-  artifactstores.forge.sunday.io
-  nodepools.forge.sunday.io
-  trainingruns.forge.sunday.io
-  inferenceprofiles.forge.sunday.io
-  modeldeployments.forge.sunday.io
+  tenants.forge.sunday.fun
+  gpunodes.forge.sunday.fun
+  hostclasses.forge.sunday.fun
+  workloadclusters.forge.sunday.fun
+  artifactstores.forge.sunday.fun
+  nodepools.forge.sunday.fun
+  trainingruns.forge.sunday.fun
+  inferenceprofiles.forge.sunday.fun
+  modeldeployments.forge.sunday.fun
   forgeclusters.infrastructure.cluster.x-k8s.io
   forgemachines.infrastructure.cluster.x-k8s.io
   forgemachinetemplates.infrastructure.cluster.x-k8s.io

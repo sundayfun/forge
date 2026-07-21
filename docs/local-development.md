@@ -5,6 +5,8 @@
 - Go 1.26+
 - Docker, kind, kubectl, and Helm
 - Lima (`limactl`)
+- Ansible (`ansible-playbook`) and `sshpass` for password-authenticated
+  bare-metal node initialization
 - Zellij
 - just, curl, jq, and ripgrep
 
@@ -139,18 +141,26 @@ release, and reassignment without changing the retained underlay:
 just test-baremetal-sim
 ```
 
-For a real Ubuntu 24.04 NVIDIA host, register the operator address, create a
-one-time bundle, then run the enrollment playbook from the SSH control machine:
+For a systemd-based Linux NVIDIA host, build the agent assets, register the
+operator address, and initialize the host using its SSH username and password:
 
 ```bash
 just baremetal-agent-assets
 forge node register gpu-01 --address 192.0.2.10 --label site=lab-a
-forge node enrollment create gpu-01 --output gpu-01.enrollment.json
-ansible-playbook -i '192.0.2.10,' ansible/enroll.yml \
-  -e forge_enrollment_bundle_path="$PWD/gpu-01.enrollment.json" \
-  -e forge_agent_binary="$PWD/bin/forge-host-agent-linux-amd64" \
-  -e forge_host_helper_binary="$PWD/bin/forge-host-helper-linux-amd64"
+forge node init gpu-01 --ssh-username admin
 ```
+
+`node init` prompts for the SSH password without echoing it and uses the same
+password for `sudo`. For automation, pass one newline-terminated password on
+standard input with `--ssh-password-stdin`. The password and enrollment bundle
+exist only in mode-`0600` files inside a temporary mode-`0700` directory; they
+are never sent to the Forge API as node data or placed in Ansible process
+arguments. Use `--agent-binary` and `--helper-binary` when the target's Linux
+architecture differs from the workstation default.
+
+The lower-level `forge node enrollment create` command and
+`ansible/enroll.yml` remain available for operators that manage their own
+inventory and SSH authentication.
 
 The bundle expires after 30 minutes and is deleted locally after successful
 enrollment. Subsequent lifecycle operations use outbound mTLS and do not use

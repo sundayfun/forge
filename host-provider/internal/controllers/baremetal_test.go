@@ -135,7 +135,7 @@ func readyInventoryNode(name string, now time.Time) *forgev1alpha1.GPUNode {
 
 func testProvision(name string) *infrav1.HostProvision {
 	return &infrav1.HostProvision{
-		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "forge-acme", UID: types.UID(name + "-uid"), Labels: map[string]string{"forge.sunday.io/node-pool": "gpu", "forge.sunday.io/purpose": "Training"}},
+		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "forge-acme", UID: types.UID(name + "-uid"), Labels: map[string]string{"forge.sunday.fun/node-pool": "gpu", "forge.sunday.fun/purpose": "Training"}},
 		Spec:       infrav1.HostProvisionSpec{ClusterName: "train", HostClassRef: "baremetal-nvidia", Resources: infrav1.MachineResources{CPUs: 8, Memory: "32Gi", Disk: "100Gi", Architecture: "amd64", GPUModel: "NVIDIA A100", GPUCount: 1}, BootstrapSecretRef: corev1.LocalObjectReference{Name: name + "-bootstrap"}},
 	}
 }

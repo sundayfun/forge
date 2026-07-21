@@ -53,7 +53,7 @@
      operations, drain coordination, timeout quarantine, and acknowledged
      force detach.
    - Deploy the bare-metal host provider behind a LoadBalancer Service, add the
-     Ubuntu enrollment role, and retain the separate workstation Lima mode.
+     Linux enrollment role, and retain the separate workstation Lima mode.
    - Add an isolated kind simulator that verifies enrollment, allocation,
      cleanup, release, and reassignment through the real API and mTLS server.
 

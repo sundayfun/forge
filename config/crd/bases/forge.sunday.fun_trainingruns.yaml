@@ -4,17 +4,17 @@ kind: CustomResourceDefinition
 metadata:
   annotations:
     controller-gen.kubebuilder.io/version: v0.21.0
-  name: gpunodes.forge.sunday.io
+  name: trainingruns.forge.sunday.fun
 spec:
-  group: forge.sunday.io
+  group: forge.sunday.fun
   names:
-    kind: GPUNode
-    listKind: GPUNodeList
-    plural: gpunodes
+    kind: TrainingRun
+    listKind: TrainingRunList
+    plural: trainingruns
     shortNames:
-    - gpunode
-    singular: gpunode
-  scope: Cluster
+    - train
+    singular: trainingrun
+  scope: Namespaced
   versions:
   - name: v1alpha1
     schema:
@@ -39,96 +39,55 @@ spec:
             type: object
           spec:
             properties:
-              address:
-                description: Address is the operator-supplied management address used
-                  during enrollment.
+              args:
+                items:
+                  type: string
+                type: array
+              clusterRef:
                 minLength: 1
                 type: string
-              enabled:
-                default: true
-                description: Enabled controls whether the node is eligible for a new
-                  assignment.
-                type: boolean
-              placementLabels:
+              command:
+                items:
+                  type: string
+                type: array
+              deadline:
+                type: string
+              env:
                 additionalProperties:
                   type: string
-                description: PlacementLabels are matched against HostClass and NodePool
-                  selectors.
                 type: object
+              gpusPerNode:
+                format: int32
+                minimum: 1
+                type: integer
+              image:
+                type: string
+              inputURIs:
+                items:
+                  type: string
+                type: array
+              nodes:
+                format: int32
+                minimum: 1
+                type: integer
+              outputURI:
+                type: string
+              runtimeRef:
+                type: string
             required:
-            - address
+            - clusterRef
+            - image
+            - outputURI
             type: object
           status:
             properties:
-              activeOperation:
-                properties:
-                  id:
-                    type: string
-                  lastUpdatedTime:
-                    format: date-time
-                    type: string
-                  message:
-                    type: string
-                  startedAt:
-                    format: date-time
-                    type: string
-                  state:
-                    enum:
-                    - Pending
-                    - Running
-                    - Succeeded
-                    - Failed
-                    type: string
-                  type:
-                    enum:
-                    - Prepare
-                    - Join
-                    - Cleanup
-                    type: string
-                required:
-                - id
-                - state
-                - type
-                type: object
-              addresses:
-                items:
-                  properties:
-                    address:
-                      type: string
-                    type:
-                      type: string
-                  required:
-                  - address
-                  - type
-                  type: object
-                type: array
-              agentVersion:
+              artifactURI:
                 type: string
-              assignment:
-                properties:
-                  clusterName:
-                    type: string
-                  hostProvisionRef:
-                    type: string
-                  hostProvisionUID:
-                    type: string
-                  namespace:
-                    type: string
-                  nodePoolName:
-                    type: string
-                  purpose:
-                    enum:
-                    - Training
-                    - Inference
-                    type: string
-                required:
-                - clusterName
-                - hostProvisionRef
-                - hostProvisionUID
-                - namespace
-                - nodePoolName
-                - purpose
-                type: object
+              backendRef:
+                type: string
+              completionTime:
+                format: date-time
+                type: string
               conditions:
                 items:
                   description: Condition contains details for one aspect of the current
@@ -185,72 +144,20 @@ spec:
                   - type
                   type: object
                 type: array
-              cpu:
-                properties:
-                  architecture:
-                    type: string
-                  cores:
-                    format: int32
-                    minimum: 0
-                    type: integer
-                  model:
-                    type: string
-                type: object
-              disks:
-                items:
-                  properties:
-                    capacity:
-                      type: string
-                    name:
-                      type: string
-                    rotational:
-                      type: boolean
-                  required:
-                  - capacity
-                  - name
-                  type: object
-                type: array
-              lastHeartbeatTime:
-                format: date-time
-                type: string
-              memory:
-                type: string
-              nvidiaGPU:
-                properties:
-                  count:
-                    format: int32
-                    minimum: 0
-                    type: integer
-                  model:
-                    type: string
-                  uuids:
-                    items:
-                      type: string
-                    type: array
-                type: object
               observedGeneration:
                 format: int64
                 type: integer
-              os:
-                properties:
-                  kernel:
-                    type: string
-                  name:
-                    type: string
-                  version:
-                    type: string
-                type: object
               phase:
                 enum:
                 - Pending
-                - Free
-                - Reserved
-                - Preparing
-                - Joining
+                - Progressing
                 - Ready
-                - Draining
-                - Cleaning
-                - Quarantined
+                - Succeeded
+                - Failed
+                - Deleting
+                type: string
+              startTime:
+                format: date-time
                 type: string
             type: object
         type: object

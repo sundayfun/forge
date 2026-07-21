@@ -4,9 +4,9 @@ kind: CustomResourceDefinition
 metadata:
   annotations:
     controller-gen.kubebuilder.io/version: v0.21.0
-  name: artifactstores.forge.sunday.io
+  name: artifactstores.forge.sunday.fun
 spec:
-  group: forge.sunday.io
+  group: forge.sunday.fun
   names:
     kind: ArtifactStore
     listKind: ArtifactStoreList

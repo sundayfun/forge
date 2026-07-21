@@ -27,7 +27,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
-const idempotencyAnnotation = "forge.sunday.io/idempotency-key"
+const idempotencyAnnotation = "forge.sunday.fun/idempotency-key"
 
 type Config struct {
 	Address             string
@@ -157,7 +157,7 @@ func (s *Server) createNodeEnrollment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	secret.Type = corev1.SecretType(agentv1.EnrollmentSecretType)
-	secret.Labels = map[string]string{"forge.sunday.io/gpu-node": node.Name}
+	secret.Labels = map[string]string{"forge.sunday.fun/gpu-node": node.Name}
 	secret.Data = map[string][]byte{
 		agentv1.SecretKeyTokenHash: []byte(hex.EncodeToString(hash[:])),
 		agentv1.SecretKeyNodeName:  []byte(node.Name),

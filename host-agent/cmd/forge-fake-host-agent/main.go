@@ -68,7 +68,7 @@ func main() {
 	for {
 		request := agentv1.SyncRequest{AgentVersion: "kind-simulator", Inventory: agentv1.Inventory{
 			CPU: forgev1alpha1.NodeCPUInventory{Architecture: "amd64", Model: "simulated", Cores: 32}, Memory: "128Gi",
-			Disks: []forgev1alpha1.NodeDiskInventory{{Name: "sim", Capacity: "1Ti"}}, OS: forgev1alpha1.NodeOSInventory{Name: "Ubuntu", Version: "24.04", Kernel: "simulated"},
+			Disks: []forgev1alpha1.NodeDiskInventory{{Name: "sim", Capacity: "1Ti"}}, OS: forgev1alpha1.NodeOSInventory{Name: "Linux", Version: "simulated", Kernel: "simulated"},
 			Addresses: []forgev1alpha1.NodeAddress{{Type: "InternalIP", Address: "192.0.2.10"}}, NVIDIAGPU: forgev1alpha1.NVIDIAInventory{Model: "NVIDIA A100", Count: 1, UUIDs: []string{"GPU-SIMULATED"}},
 		}, Operation: report}
 		var response agentv1.SyncResponse

@@ -8,8 +8,8 @@ the existing Lima and fast kind workflows working throughout.
 
 ## Objective and Success Criteria
 
-Deliver one complete, sequential hardware workflow using a single Ubuntu 24.04
-NVIDIA server:
+Deliver one complete, sequential hardware workflow using a single systemd-based
+Linux NVIDIA server:
 
 1. An operator enrolls the server once through Ansible and SSH.
 2. Forge discovers its hardware and reserves the whole server for one tenant
@@ -26,7 +26,8 @@ developers must not need `kubectl` for this workflow.
 ## Locked Decisions
 
 - NVIDIA GPUs only; whole-server allocation only; no MIG or shared tenancy.
-- Ubuntu 24.04 is the only enrolled host baseline.
+- Enrolled hosts must run Linux with systemd; distribution-specific package
+  managers are handled by the enrollment and lifecycle code.
 - SSH is used only by the initial Ansible enrollment. The installed agent uses
   outbound mutual TLS for all later operations.
 - Cleanup means Kubernetes drain coordination, `kubeadm reset`, removal of
@@ -66,7 +67,7 @@ Ansible role, deterministic reservation, durable operation state, drain and
 cleanup handling, quarantine/force-detach semantics, in-cluster provider, and
 the isolated kind lifecycle simulator.
 
-- Add an Ansible role/playbook that validates Ubuntu 24.04, creates a dedicated
+- Add an Ansible role/playbook that validates Linux with systemd, creates a dedicated
   service account, installs the agent and systemd unit, and consumes a mode
   `0600`, short-lived, single-use enrollment bundle.
 - Add `POST /v1/gpu-nodes/{name}/enrollments` and

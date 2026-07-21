@@ -7,7 +7,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 )
 
-const Group = "forge.sunday.io"
+const Group = "forge.sunday.fun"
 
 var (
 	GroupVersion  = schema.GroupVersion{Group: Group, Version: "v1alpha1"}

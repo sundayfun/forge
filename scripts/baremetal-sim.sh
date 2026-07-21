@@ -62,8 +62,8 @@ metadata:
   name: ${name}
   namespace: forge-system
   labels:
-    forge.sunday.io/node-pool: simulated
-    forge.sunday.io/purpose: Training
+    forge.sunday.fun/node-pool: simulated
+    forge.sunday.fun/purpose: Training
 spec:
   clusterName: simulated
   machineName: ${name}
