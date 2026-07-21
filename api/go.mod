@@ -2,7 +2,7 @@ module github.com/sundayfun/forge/api
 
 go 1.26.5
 
-require k8s.io/apimachinery v0.36.1
+require k8s.io/apimachinery v0.36.2
 
 require (
 	github.com/fxamacker/cbor/v2 v2.9.0 // indirect
