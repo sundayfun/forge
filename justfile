@@ -13,6 +13,15 @@ export FORGE_HOST_PROVIDER_IMAGE := env("FORGE_HOST_PROVIDER_IMAGE", "forge-host
 export FORGE_HOST_AGENT_IMAGE := env("FORGE_HOST_AGENT_IMAGE", "forge-host-agent:dev")
 export FORGE_CLI_IMAGE := env("FORGE_CLI_IMAGE", "forge-cli:dev")
 export FORGE_RUNTIME_SIM_IMAGE := env("FORGE_RUNTIME_SIM_IMAGE", "forge-runtime-sim:dev")
+publish_image_repository := env("FORGE_IMAGE_REPOSITORY", "ghcr.io/sundayfun/forge")
+publish_image_tag := env("FORGE_IMAGE_TAG", "dev")
+publish_controller_image := publish_image_repository + "-controller:" + publish_image_tag
+publish_apiserver_image := publish_image_repository + "-apiserver:" + publish_image_tag
+publish_capi_provider_image := publish_image_repository + "-capi-provider:" + publish_image_tag
+publish_host_provider_image := publish_image_repository + "-host-provider:" + publish_image_tag
+publish_host_agent_image := publish_image_repository + "-host-agent:" + publish_image_tag
+publish_cli_image := publish_image_repository + "-cli:" + publish_image_tag
+publish_runtime_sim_image := publish_image_repository + "-runtime-sim:" + publish_image_tag
 baremetal_agent_arch := env("FORGE_BAREMETAL_AGENT_ARCH", "amd64")
 baremetal_runtime_version := "2.3.3-2"
 
@@ -127,6 +136,44 @@ images: control-plane-images image-host-agent image-cli
 
 # Backward-compatible alias for building every component image.
 image: images
+
+# Build and push the controller image to the configured image repository.
+push-image-controller: image-controller
+    docker tag "{{FORGE_CONTROLLER_IMAGE}}" "{{publish_controller_image}}"
+    docker push "{{publish_controller_image}}"
+
+# Build and push the API server image to the configured image repository.
+push-image-apiserver: image-apiserver
+    docker tag "{{FORGE_APISERVER_IMAGE}}" "{{publish_apiserver_image}}"
+    docker push "{{publish_apiserver_image}}"
+
+# Build and push the Cluster API provider image to the configured image repository.
+push-image-capi-provider: image-capi-provider
+    docker tag "{{FORGE_CAPI_PROVIDER_IMAGE}}" "{{publish_capi_provider_image}}"
+    docker push "{{publish_capi_provider_image}}"
+
+# Build and push the host provider image to the configured image repository.
+push-image-host-provider: image-host-provider
+    docker tag "{{FORGE_HOST_PROVIDER_IMAGE}}" "{{publish_host_provider_image}}"
+    docker push "{{publish_host_provider_image}}"
+
+# Build and push the host agent image to the configured image repository.
+push-image-host-agent: image-host-agent
+    docker tag "{{FORGE_HOST_AGENT_IMAGE}}" "{{publish_host_agent_image}}"
+    docker push "{{publish_host_agent_image}}"
+
+# Build and push the CLI image to the configured image repository.
+push-image-cli: image-cli
+    docker tag "{{FORGE_CLI_IMAGE}}" "{{publish_cli_image}}"
+    docker push "{{publish_cli_image}}"
+
+# Build and push the runtime simulator image to the configured image repository.
+push-image-runtime-sim: image-runtime-sim
+    docker tag "{{FORGE_RUNTIME_SIM_IMAGE}}" "{{publish_runtime_sim_image}}"
+    docker push "{{publish_runtime_sim_image}}"
+
+# Build and push every component image to the configured image repository.
+push-images: push-image-controller push-image-apiserver push-image-capi-provider push-image-host-provider push-image-host-agent push-image-cli push-image-runtime-sim
 
 # Create the local underlay kind cluster.
 kind-up:
