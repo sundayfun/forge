@@ -1,4 +1,4 @@
-FROM golang:1.26.5-trixie AS builder
+FROM golang:1.26.6-trixie AS builder
 WORKDIR /src
 COPY . .
 WORKDIR /src/apiserver
